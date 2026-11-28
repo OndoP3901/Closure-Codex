@@ -18,6 +18,7 @@ use crate::{
 
 const TAIL: u64 = 256 * 1024;
 const RECENT: u64 = 30 * 60_000;
+const COMMAND_NOTICE_DELAY_MS: u64 = 15_000;
 
 #[derive(Default)]
 pub struct Codex {
@@ -34,6 +35,7 @@ struct Rollout {
     subagent: bool,
     turn: Option<String>,
     turn_error: Option<&'static str>,
+    pending_command_exit: Option<u64>,
     token_base: Option<u64>,
     calls: HashMap<String, bool>,
     pending_answers: u32,
@@ -119,6 +121,8 @@ impl Codex {
                 &mut self.rate,
             ) {
                 eprintln!("Codex rollout read failed: {}", error.kind());
+            } else {
+                rollout.flush_command_notice(timestamp);
             }
         }
     }
@@ -164,6 +168,17 @@ impl Codex {
 }
 
 impl Rollout {
+    fn flush_command_notice(&mut self, timestamp: u64) {
+        if self
+            .pending_command_exit
+            .is_some_and(|at| timestamp.saturating_sub(at) >= COMMAND_NOTICE_DELAY_MS)
+        {
+            self.pending_command_exit = None;
+            self.state
+                .notify_tool_failure("exec_command", "命令退出码为 1");
+        }
+    }
+
     fn read(
         &mut self,
         path: &Path,
@@ -226,6 +241,7 @@ impl Rollout {
                     && self.turn.is_some()
                     && notify
                 {
+                    self.pending_command_exit = None;
                     self.state.talk_until = at + 2200;
                 }
                 let call_id = event["call_id"].as_str().unwrap_or_default();
@@ -338,6 +354,7 @@ impl Rollout {
             if turn_id.is_some() && self.turn.as_deref() != turn_id {
                 self.turn = turn_id.map(str::to_owned);
                 self.turn_error = None;
+                self.pending_command_exit = None;
                 self.token_base = self.state.total;
                 self.state.at = self.state.at.max(at);
                 self.state.begin(notify);
@@ -348,8 +365,15 @@ impl Rollout {
             return;
         }
         let item = &event["item"];
+        if kind == "item_started" {
+            self.pending_command_exit = None;
+        }
         match (kind, item["type"].as_str()) {
+            ("agent_reasoning", _) | ("item_completed", Some("Reasoning")) => {
+                self.pending_command_exit = None;
+            }
             ("agent_message", _) | ("item_started" | "item_completed", Some("AgentMessage")) => {
+                self.pending_command_exit = None;
                 self.state.at = self.state.at.max(at);
                 if notify {
                     self.state.talk_until = at + 2200;
@@ -377,7 +401,20 @@ impl Rollout {
                     let mcp_error = item["type"] == "McpToolCall"
                         && (item["result"]["isError"] == true
                             || item["result"]["is_error"] == true);
+                    // Searches and probes can return 1 as an ordinary result. Count it now,
+                    // but announce it only if this turn makes no further progress.
+                    if command_failed
+                        && exit_code == Some(1)
+                        && item["error"].is_null()
+                        && item["message"].is_null()
+                        && failure(item, "").is_empty()
+                    {
+                        self.state.count_tool_failure();
+                        self.pending_command_exit = Some(at);
+                        return;
+                    }
                     if status == Some("failed") || command_failed || mcp_error {
+                        self.pending_command_exit = None;
                         let name = match item["type"].as_str() {
                             Some("CommandExecution") => "exec_command",
                             Some("FileChange") => "apply_patch",
@@ -401,11 +438,13 @@ impl Rollout {
                         };
                         self.state.tool(true, name, failure(item, &fallback));
                     } else if status == Some("completed") {
+                        self.pending_command_exit = None;
                         self.state.tool(false, "", "");
                     }
                 }
             }
             ("error", _) if event["will_retry"] != true && event["willRetry"] != true => {
+                self.pending_command_exit = None;
                 self.state.at = self.state.at.max(at);
                 self.state.talk_until = 0;
                 let reason = failure(event, "任务执行失败，请查看软件内提示。");
@@ -415,6 +454,7 @@ impl Rollout {
                 }
             }
             ("task_complete" | "turn_aborted", _) => {
+                self.pending_command_exit = None;
                 self.state.at = self.state.at.max(at);
                 let (terminal, reason) = if kind == "turn_aborted" {
                     ("interrupted", "本轮被中断")
@@ -793,7 +833,7 @@ mod tests {
         let tools = completed(command, Some(0));
         assert_eq!(
             tools,
-            json!({"ok":0,"fail":1,"lastFailName":"exec_command","lastFailReason":"命令退出码为 7"})
+            json!({"ok":0,"fail":1,"noticeCount":1,"lastFailName":"exec_command","lastFailReason":"命令退出码为 7"})
         );
         let tools = completed(
             json!({"type":"CommandExecution","status":"failed","exitCode":0}),
@@ -832,6 +872,59 @@ mod tests {
         );
         assert_eq!(tools["ok"], 3);
         assert_eq!(tools["fail"], 4);
+    }
+
+    #[test]
+    fn quiet_command_exit_is_counted_but_only_announced_if_the_turn_stalls() {
+        let mut rollout = Rollout::default();
+        let event = |r: &mut Rollout, kind: &str, item: Value, at| {
+            r.event(
+                &json!({"turn_id":"one","item":item}),
+                kind,
+                at,
+                true,
+                &mut (0, vec![]),
+            );
+        };
+        let command = json!({"type":"CommandExecution","status":"failed","exit_code":1});
+        event(&mut rollout, "task_started", Value::Null, 0);
+        event(&mut rollout, "item_completed", command.clone(), 10);
+        rollout.flush_command_notice(10 + COMMAND_NOTICE_DELAY_MS - 1);
+        assert_eq!(rollout.state.snapshot("one", 10)["tools"]["noticeCount"], 0);
+        event(
+            &mut rollout,
+            "item_started",
+            json!({"type":"Reasoning"}),
+            20,
+        );
+        rollout.flush_command_notice(20 + COMMAND_NOTICE_DELAY_MS);
+        let tools = &rollout.state.snapshot("one", 20)["tools"];
+        assert_eq!(tools["fail"], 1);
+        assert_eq!(tools["noticeCount"], 0);
+
+        let at = 2 * COMMAND_NOTICE_DELAY_MS;
+        event(&mut rollout, "item_completed", command.clone(), at);
+        event(&mut rollout, "item_completed", command.clone(), at + 1);
+        rollout.flush_command_notice(at + 1 + COMMAND_NOTICE_DELAY_MS);
+        rollout.flush_command_notice(at + 2 + COMMAND_NOTICE_DELAY_MS);
+        let tools = &rollout.state.snapshot("one", at)["tools"];
+        assert_eq!(tools["fail"], 3);
+        assert_eq!(tools["noticeCount"], 1);
+        assert_eq!(tools["lastFailName"], "exec_command");
+
+        let at = 4 * COMMAND_NOTICE_DELAY_MS;
+        event(&mut rollout, "item_completed", command.clone(), at);
+        let mut denied = command.clone();
+        denied["error"] = json!({"httpStatusCode":403});
+        event(&mut rollout, "item_completed", denied, at + 1);
+        event(&mut rollout, "item_completed", command, at + 2);
+        event(&mut rollout, "task_complete", Value::Null, at + 3);
+        rollout.flush_command_notice(at + 3 + COMMAND_NOTICE_DELAY_MS);
+        let state = rollout.state.snapshot("one", at);
+        assert_eq!(state["tools"]["fail"], 6);
+        assert_eq!(state["tools"]["noticeCount"], 2);
+        assert_eq!(state["tools"]["lastFailReason"], "权限不足或访问被拒绝");
+        assert_eq!(state["turnEnd"]["kind"], "completed");
     }
 
     #[test]

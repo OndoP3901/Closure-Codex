@@ -12,14 +12,7 @@ use crate::settings::{read_json, write_json, Settings};
 pub const HOSTS: [&str; 4] = ["codex", "dsh", "workbuddy", "antigravity"];
 const NAMES: [&str; HOSTS.len()] = ["Codex", "DSH", "WorkBuddy", "Antigravity"];
 pub const ANTIGRAVITY: usize = 3;
-const SIGNALS: [&str; 6] = [
-    "/turnStartSeq",
-    "/turnEnd/seq",
-    "/tools/ok",
-    "/tools/fail",
-    "/errors/count",
-    "/userInput/seq",
-];
+const SIGNALS: usize = 7;
 
 pub fn now() -> u64 {
     SystemTime::now()
@@ -51,11 +44,11 @@ pub struct Hub(Mutex<Tracker>);
 #[derive(Default)]
 struct Tracker {
     hosts: [Host; HOSTS.len()],
-    previous: [HashMap<String, [u64; 6]>; HOSTS.len()],
-    totals: [u64; 6],
+    previous: [HashMap<String, [u64; SIGNALS]>; HOSTS.len()],
+    totals: [u64; SIGNALS],
     focus: Option<String>,
     revision: u64,
-    details: [Value; 6],
+    details: [Value; SIGNALS],
 }
 
 impl Hub {
@@ -113,7 +106,8 @@ impl Hub {
                 };
                 let counts = counters(conversation);
                 let before = state.previous[index].get(id).copied().unwrap_or_default();
-                let delta = std::array::from_fn::<_, 6, _>(|i| counts[i].saturating_sub(before[i]));
+                let delta =
+                    std::array::from_fn::<_, SIGNALS, _>(|i| counts[i].saturating_sub(before[i]));
                 next.insert(id.to_owned(), counts);
                 let key = json!([HOSTS[index], host.instance, id]).to_string();
                 let at = conversation["lastActivityAt"]
@@ -155,7 +149,7 @@ impl Hub {
                 if *amount != 0 {
                     state.details[position] = match position {
                         1 => value["turnEnd"].clone(),
-                        3 => {
+                        6 => {
                             json!({"lastFailName": value["tools"]["lastFailName"], "lastFailReason": value["tools"]["lastFailReason"]})
                         }
                         4 => json!({"message": value["errors"]["message"]}),
@@ -180,20 +174,26 @@ impl Hub {
         }
         json!({
             "closureCompanion":companion,"work":work,"turnStartSeq":state.totals[0],"turnEnd":end,
-            "tools":with(&state.details[3], json!({"ok":state.totals[2],"fail":state.totals[3]})),
+            "tools":with(&state.details[6], json!({"ok":state.totals[2],"fail":state.totals[3],"noticeCount":state.totals[6]})),
             "errors":with(&state.details[4], json!({"count":state.totals[4]})),
             "userInput":with(&state.details[5], json!({"seq":state.totals[5]})),
         })
     }
 }
 
-fn counters(value: &Value) -> [u64; 6] {
-    SIGNALS.map(|path| {
-        value
-            .pointer(path)
-            .and_then(Value::as_u64)
-            .unwrap_or_default()
-    })
+fn counters(value: &Value) -> [u64; SIGNALS] {
+    let count = |v: &Value| v.as_u64().unwrap_or_default();
+    let tools = &value["tools"];
+    let failed = count(&tools["fail"]);
+    [
+        count(&value["turnStartSeq"]),
+        count(&value["turnEnd"]["seq"]),
+        count(&tools["ok"]),
+        failed,
+        count(&value["errors"]["count"]),
+        count(&value["userInput"]["seq"]),
+        tools["noticeCount"].as_u64().unwrap_or(failed),
+    ]
 }
 
 fn object(value: &Value) -> Map<String, Value> {
@@ -287,6 +287,7 @@ pub struct Conversation {
     complete: u64,
     tool_ok: u64,
     tool_fail: u64,
+    tool_notices: u64,
     errors: u64,
     input: u64,
     end_kind: String,
@@ -321,20 +322,29 @@ impl Conversation {
 
     pub fn tool(&mut self, failed: bool, name: &str, reason: &str) {
         if failed {
-            self.tool_fail += 1;
-            if name.len() <= 64
-                && name
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b" _.:/-".contains(&b))
-            {
-                self.tool_name = name.into();
-            } else {
-                self.tool_name.clear();
-            }
-            self.tool_reason = reason.into();
+            self.count_tool_failure();
+            self.notify_tool_failure(name, reason);
         } else {
             self.tool_ok += 1;
         }
+    }
+
+    pub fn count_tool_failure(&mut self) {
+        self.tool_fail += 1;
+    }
+
+    pub fn notify_tool_failure(&mut self, name: &str, reason: &str) {
+        self.tool_notices += 1;
+        if name.len() <= 64
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b" _.:/-".contains(&b))
+        {
+            self.tool_name = name.into();
+        } else {
+            self.tool_name.clear();
+        }
+        self.tool_reason = reason.into();
     }
 
     pub fn input(&mut self, kind: &str) {
@@ -357,7 +367,7 @@ impl Conversation {
         json!({
             "id":id,"lastActivityAt":self.at,"work":{"active":active,"mode":mode},
             "turnStartSeq":self.start,"turnEnd":{"seq":self.complete,"kind":self.end_kind,"reason":self.end_reason},
-            "tools":{"ok":self.tool_ok,"fail":self.tool_fail,"lastFailName":self.tool_name,"lastFailReason":self.tool_reason},
+            "tools":{"ok":self.tool_ok,"fail":self.tool_fail,"noticeCount":self.tool_notices,"lastFailName":self.tool_name,"lastFailReason":self.tool_reason},
             "errors":{"count":self.errors,"message":self.error},"userInput":{"seq":self.input,"scene":self.scene},
             "closureCompanion":{"tokenUsage":usage}
         })

@@ -53,6 +53,44 @@ fn newest_conversation_wins_without_replaying_other_events() {
 }
 
 #[test]
+fn tool_notices_can_arrive_after_the_failure_count_and_fall_back_for_legacy_bridges() {
+    let settings = Settings {
+        codex_linked: true,
+        dsh_linked: true,
+        ..Default::default()
+    };
+    let hub = Hub::default();
+    let time = now() - 100;
+    let set = |index, at, tools| {
+        let mut value = host("instance", "conversation", at, 1);
+        value.conversations[0]["tools"] = tools;
+        hub.set(index, value);
+    };
+    set(0, time, json!({"fail":0,"noticeCount":0}));
+    set(1, time - 1, json!({"fail":0}));
+    hub.snapshot(settings);
+    set(0, time + 1, json!({"fail":2,"noticeCount":0}));
+    let quiet = hub.snapshot(settings);
+    assert_eq!(quiet["tools"]["fail"], 2);
+    assert_eq!(quiet["tools"]["noticeCount"], 0);
+    set(
+        0,
+        time + 1,
+        json!({"fail":2,"noticeCount":1,"lastFailName":"exec_command"}),
+    );
+    let delayed = hub.snapshot(settings);
+    assert_eq!(delayed["tools"]["fail"], 2);
+    assert_eq!(delayed["tools"]["noticeCount"], 1);
+    assert_eq!(delayed["tools"]["lastFailName"], "exec_command");
+    set(1, time + 2, json!({"fail":1,"lastFailName":"dsh-tool"}));
+    let legacy = hub.snapshot(settings);
+    assert_eq!(legacy["tools"]["fail"], 3);
+    assert_eq!(legacy["tools"]["noticeCount"], 2);
+    assert_eq!(legacy["tools"]["lastFailName"], "dsh-tool");
+    assert_eq!(hub.snapshot(settings)["tools"], legacy["tools"]);
+}
+
+#[test]
 fn dsh_lease_rejects_stale_snapshots_and_reads_wallets() {
     let temp = tempfile::tempdir().unwrap();
     let bridge = temp.path().join("ClosureCompanion/bridges");

@@ -127,9 +127,10 @@ export function createState(deps) {
       var terminalFailure = curTurnEnd > prevTurnEnd && kind !== 'completed'
       var prevErrCount = (prev.errors && prev.errors.count) || 0
       var curErrCount = (s.errors && s.errors.count) || 0
+      const toolNotice = (s.tools?.noticeCount ?? s.tools?.fail ?? 0) > (prev.tools?.noticeCount ?? prev.tools?.fail ?? 0)
       if (s.tools && prev.tools) {
         // 工具成功：只保留概率性的 Happy 动画，不出气泡、不播音效
-        if (s.tools.fail > prev.tools.fail && !terminalFailure && curErrCount <= prevErrCount) {
+        if (toolNotice && !terminalFailure && curErrCount <= prevErrCount) {
           if (settings.toolFailureNotice) {
             const name = s.tools.lastFailName
             const title = name ? '博士，' + name + ' 报错了。' : '博士，刚才那个工具没跑起来。'
@@ -147,7 +148,7 @@ export function createState(deps) {
         react('Sad_Begin', '嗯？怎么在这儿报错了？\n' + (s.errors.message || UNKNOWN_ERROR_NOTICE), 'fail', 4600)
       }
       // 本轮结束（turn/end）：完成 / 中断 / 出错各给一句反馈
-      const toolFailed = settings.toolFailureNotice && s.tools?.fail > prev.tools?.fail
+      const toolFailed = settings.toolFailureNotice && toolNotice
       const canSpeak = curErrCount <= prevErrCount && !toolFailed
       const inputScene = s.userInput?.scene
       const inputSpoken = s.closureCompanion && canSpeak && !terminalFailure &&
