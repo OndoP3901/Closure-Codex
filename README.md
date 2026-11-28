@@ -147,4 +147,4 @@ node --test themes/tests/*.test.cjs
 
 ### 授权
 
-角色、声音、字体和主题分别按随附文件授权。[桌宠素材声明](shared/companion/upstream/NOTICE.md) · [桌宠代码许可](shared/companion/upstream/LICENSE) · [字体许可](shared/companion/upstream/assets/fonts/OFL.txt) · [Codex 主题](themes/codex/palette/LICENSE) · [WorkBuddy 主题](themes/workbuddy/LICENSE) · [DSH 主题](themes/dsh/LICENSE) · [DSH 联动桥](shared/plugins/dsh-closure-companion-bridge/LICENSE)
+完整 ZIP 根目录随附一份授权文档，可离线查阅角色和配音的分发范围、字体署名，以及桌宠、主题和第三方依赖的许可原文。[第三方许可与素材授权](THIRD-PARTY-NOTICES.md)
