@@ -8,8 +8,8 @@
 
 桌宠支持 Windows 10 和 11 的 64 位系统，需要 Microsoft Edge WebView2 Runtime。Windows 11 通常已自带，缺少时可从微软安装。[WebView2 下载](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)
 
-1. 下载 v0.11.0 的 Windows x64 便携版。单独使用桌宠可下载 EXE。需要 DSH 主题、联动桥或 Antigravity Hooks 安装脚本时，请下载完整 ZIP，解压到常用目录。[桌宠 EXE](https://github.com/OndoP3901/Closure-Codex/releases/download/v0.11.0/closure-companion-tauri.exe) · [完整 ZIP](https://github.com/OndoP3901/Closure-Codex/releases/download/v0.11.0/Closure-Codex-v0.11.0-win-x64.zip) · [SHA-256 校验值](https://github.com/OndoP3901/Closure-Codex/releases/download/v0.11.0/SHA256SUMS-v0.11.0.txt)
-2. 双击 `closure-companion-tauri.exe`，桌宠就会出现在桌面上。
+1. 下载 v0.11.0 的 Windows x64 完整 ZIP，解压到常用目录。压缩包内含桌宠、DSH 主题和联动桥，以及 Antigravity Hooks 安装脚本。[下载完整 ZIP](https://github.com/OndoP3901/Closure-Codex/releases/download/v0.11.0/Closure-Codex-v0.11.0-win-x64.zip) · [发布说明与 SHA-256 校验值](https://github.com/OndoP3901/Closure-Codex/releases/tag/v0.11.0)
+2. 在解压后的目录中双击 `closure-companion-tauri.exe`，桌宠就会出现在桌面上。
 3. **左键点击**触发互动，**按住左键拖动**可以换位置，**右键**打开设置或退出。**按一下鼠标滚轮**可查看已连接账户的额度或余额，以及当前对话已上报的本轮和累计 Token 用量。
 
 从旧版升级时，先在桌宠右键菜单选择「退出桌宠」，再用新 EXE 替换原文件。沿用原路径可以继续使用已有的开机自启和 Antigravity Hooks 配置。
@@ -130,6 +130,8 @@ cargo build --locked --release
 ```
 
 默认的 Release EXE 位于 `tauri/target/release/`。设置了 `CARGO_TARGET_DIR` 时，产物会写入指定目录。
+
+发布 GitHub Release 时，附件只上传完整 ZIP，并在发布说明中写入该 ZIP 的 SHA-256。
 
 ### 构建主题与插件
 
