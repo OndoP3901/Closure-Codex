@@ -2,9 +2,11 @@ import { mkdir, readFile, rename, writeFile, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
+import { createRequire } from 'node:module'
 import model from './linked-state.cjs'
 
-export const name = 'dsh-closure-companion-bridge'
+const manifest = createRequire(import.meta.url)('../package.json')
+export const name = manifest.name
 export const inject = ['sessions', 'agents', 'deepseekAccount']
 
 export function apply(ctx, config = {}) {
@@ -77,7 +79,7 @@ export function apply(ctx, config = {}) {
         balanceBusy = true
         lastBalance = Date.now()
         const began = generation
-        Promise.resolve().then(() => ctx.deepseekAccount.getBalance({ version: '0.1.2', locale: 'zh-CN', timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60 }))
+        Promise.resolve().then(() => ctx.deepseekAccount.getBalance({ version: manifest.version, locale: 'zh-CN', timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60 }))
           .then(value => {
             if (stopped || !enabled || began !== generation) return
             balance = value?.status === 'ready' ? { status: 'ready', wallets: value.value, bonusWallets: value.bonusWallets }

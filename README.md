@@ -23,12 +23,12 @@
 使用桌宠的动画、语音和菜单只需满足上面的 WebView2 要求。使用主题或联动前，请先安装相应的桌面客户端，并在需要时登录。
 
 - **Node.js 22 或更新版本**。使用 Codex 主题，或从桌宠菜单启动 WorkBuddy、Antigravity 时，需要单独安装 Node.js。在新开的终端运行 `node --version` 确认版本，再启动桌宠。[Node.js 官方下载](https://nodejs.org/zh-cn/download)
-- **DSH**。使用主题前安装主题插件 0.1.4，使用任务联动和余额显示前安装桌宠联动桥。安装或更新插件后，从系统托盘退出 DSH，再从桌宠菜单启动。[主题插件安装](#dsh-主题) · [联动桥安装](#dsh)
+- **DSH**。使用主题前安装主题插件，使用任务联动和余额显示前安装桌宠联动桥。两个插件都随完整 ZIP 提供，版本号与桌宠一致。安装或更新插件后，从系统托盘退出 DSH，再从桌宠菜单启动。[主题插件安装](#dsh-主题) · [联动桥安装](#dsh)
 - **Antigravity**。首次启用任务联动时，先把桌宠 EXE 放在长期使用的目录，再运行一次 Hooks 安装脚本。[Hooks 安装步骤](#antigravity)
 
 ## 连接你的工具
 
-右键打开桌宠菜单，在各应用连接状态右侧点击「启动」。顶部的「启用主题」默认开启，会记住选择，并在从菜单启动应用时生效。关闭后仍可使用联动。DSH 主题插件 0.1.4 起支持在从菜单启动时更新已打开的 DSH 窗口。
+右键打开桌宠菜单，在各应用连接状态右侧点击「启动」。顶部的「启用主题」默认开启，会记住选择，并在从菜单启动应用时生效。关闭后仍可使用联动。从菜单启动 DSH 时，主题插件也会更新已打开的 DSH 窗口。
 
 WorkBuddy 和 DSH 安装在自定义目录时，桌宠会从 Windows 安装记录和运行中的客户端查找程序。如果「启动」时弹出文件选择框，选中安装目录里的 `WorkBuddy.exe` 或 `DeepSeek Harness.exe`，以后启动会沿用这个位置。
 
@@ -46,10 +46,11 @@ WorkBuddy 和 DSH 安装在自定义目录时，桌宠会从 Windows 安装记�
 
 ### DSH
 
-从桌宠 ZIP 的 `plugins/dsh-companion/` 取出 `dsh-closure-companion-bridge-0.1.2.tgz`。打开 DSH 自带的终端，从系统托盘退出 DSH，然后执行下面的命令。将引号内的路径换成你解压后的实际路径。
+打开 DSH 自带的终端，从系统托盘退出 DSH。进入完整 ZIP 解压后的根目录，读取桌宠版本并安装配套的联动桥。
 
 ```powershell
-dsh plugin --profile desktop add "C:\解压目录\plugins\dsh-companion\dsh-closure-companion-bridge-0.1.2.tgz"
+$version = (Get-Item '.\closure-companion-tauri.exe').VersionInfo.ProductVersion
+dsh plugin --profile desktop add ".\plugins\dsh-companion\dsh-closure-companion-bridge-$version.tgz"
 ```
 
 从桌宠菜单点击 DSH 旁的「启动」。桌宠可以跟随任务，按下鼠标滚轮可查看 DSH 钱包的充值和赠送余额。关闭联动开关可暂停读取，在 DSH 插件管理中移除 `dsh-closure-companion-bridge` 可卸载插件。
@@ -78,10 +79,11 @@ dsh plugin --profile desktop add "C:\解压目录\plugins\dsh-companion\dsh-clos
 
 ### DSH 主题
 
-已适配 DSH `0.2.2-rc.5`。在完整 ZIP 的 `themes/dsh/` 中获取 0.1.4 主题包。从源码构建时可在仓库的「启动」目录生成安装包。先在 DSH 中停用其他全局主题，然后执行下面的命令。将路径换成你本机主题包的位置。[从源码生成主题包](启动/DSH%20主题安装.md)
+已适配 DSH `0.2.2-rc.5`。在 DSH 中停用其他全局主题，然后从完整 ZIP 解压后的根目录执行下面的命令，安装本版配套的主题包。[从源码生成主题包](启动/DSH%20主题安装.md)
 
 ```powershell
-dsh plugin --profile desktop add "C:\解压目录\themes\dsh\dsh-closure-codex-theme-0.1.4.tgz"
+$version = (Get-Item '.\closure-companion-tauri.exe').VersionInfo.ProductVersion
+dsh plugin --profile desktop add ".\themes\dsh\dsh-closure-codex-theme-$version.tgz"
 ```
 
 安装后，从系统托盘退出 DSH，再从桌宠菜单启动。在插件管理中停用或移除 `dsh-closure-codex-theme` 可恢复原外观。网页版安装时将 `--profile desktop` 换成 `--profile web`。
@@ -143,7 +145,11 @@ node themes/dsh/tools/build.mjs
 node --test themes/tests/*.test.cjs
 ```
 
-需要生成 DSH 安装包时，在 `themes/dsh/` 或 `shared/plugins/dsh-closure-companion-bridge/` 中运行 `npm pack`。各自的 `prepack` 脚本会生成打包所需的文件。
+发版时，先更新桌宠版本，再从仓库根目录运行以下命令。脚本读取 `tauri/tauri.conf.json` 的版本，更新两个 DSH 插件的 `package.json` 后再打包。将更新的清单随版本提交。两个 `.tgz` 默认输出到「启动」目录，也可用 `-Destination` 指定输出目录。[打包脚本](启动/Pack-DshPlugins.ps1)
+
+```powershell
+& '.\启动\Pack-DshPlugins.ps1'
+```
 
 主题启动日志分别位于 `%LOCALAPPDATA%\ClosureCodexTheme` 和 `%LOCALAPPDATA%\ClosureWorkBuddyTheme\launcher.log`。
 

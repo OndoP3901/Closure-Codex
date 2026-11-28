@@ -1,6 +1,6 @@
 {
   "name": "dsh-closure-companion-bridge",
-  "version": "0.1.2",
+  "version": "0.11.0",
   "description": "可露希尔桌宠的 DSH 任务及官方账号余额联动桥",
   "type": "module",
   "main": "lib/index.js",
