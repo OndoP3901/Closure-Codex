@@ -23,7 +23,7 @@
 使用桌宠的动画、语音和菜单只需满足上面的 WebView2 要求。使用主题或联动前，请先安装相应的桌面客户端，并在需要时登录。
 
 - **Node.js 22 或更新版本**。使用 Codex 主题，或从桌宠菜单启动 WorkBuddy、Antigravity 时，需要单独安装 Node.js。在新开的终端运行 `node --version` 确认版本，再启动桌宠。[Node.js 官方下载](https://nodejs.org/zh-cn/download)
-- **DSH**。使用主题前安装主题插件，使用任务联动和余额显示前安装桌宠联动桥。两个插件都随完整 ZIP 提供，版本号与桌宠一致。安装或更新插件后，从系统托盘退出 DSH，再从桌宠菜单启动。[主题插件安装](#dsh-主题) · [联动桥安装](#dsh)
+- **DSH**。主题插件提供深色外观，桌宠联动桥提供任务联动和余额显示。两个插件都随完整 ZIP 提供，版本号与桌宠一致，可在 DSH 的「插件 → 添加插件」中按需安装。[本地安装步骤](#dsh)
 - **Antigravity**。首次启用任务联动时，先把桌宠 EXE 放在长期使用的目录，再运行一次 Hooks 安装脚本。[Hooks 安装步骤](#antigravity)
 
 ## 连接你的工具
@@ -46,14 +46,34 @@ WorkBuddy 和 DSH 安装在自定义目录时，桌宠会从 Windows 安装记�
 
 ### DSH
 
-打开 DSH 自带的终端，从系统托盘退出 DSH。进入完整 ZIP 解压后的根目录，读取桌宠版本并安装配套的联动桥。
+先解压完整 ZIP，在 Windows 资源管理器中找到要安装的插件。下表以 v0.11.0 为例。
+
+| 功能 | 解压目录中的文件 |
+| --- | --- |
+| 深色主题 | `themes\dsh\dsh-closure-codex-theme-0.11.0.tgz` |
+| 桌宠联动桥 | `plugins\dsh-companion\dsh-closure-companion-bridge-0.11.0.tgz` |
+
+1. 按住 Shift 右键点击一个 `.tgz` 文件，选择「复制为路径」。
+2. 在 DeepSeek Harness 打开「插件 → 添加插件」，把复制的**完整路径**粘贴到「包名或地址」。如果首尾有双引号，删掉这两个引号，保留路径中的空格。
+3. 点击「安装」，完成后点击「立即启用」。要使用两个插件，重复上述步骤安装另一项。
+4. 在「已安装插件」中确认所需插件已启用。从系统托盘退出 DSH，再从桌宠菜单点击 DSH 旁的「启动」。
+
+DSH 会在配置里记录本地安装包的位置，保留解压目录便于以后重装。启用联动桥后，桌宠可以跟随任务，按下鼠标滚轮可查看 DSH 钱包的充值和赠送余额。关闭桌宠菜单里的 DSH 联动开关可暂停读取。
+
+<details>
+<summary>使用 DSH 命令行安装</summary>
+
+从系统托盘退出 DSH，在能运行 `dsh` 的 PowerShell 中进入 ZIP 解压后的根目录。读取版本后，按需执行对应的安装命令。
 
 ```powershell
 $version = (Get-Item '.\closure-companion-tauri.exe').VersionInfo.ProductVersion
+dsh plugin --profile desktop add ".\themes\dsh\dsh-closure-codex-theme-$version.tgz"
 dsh plugin --profile desktop add ".\plugins\dsh-companion\dsh-closure-companion-bridge-$version.tgz"
 ```
 
-从桌宠菜单点击 DSH 旁的「启动」。桌宠可以跟随任务，按下鼠标滚轮可查看 DSH 钱包的充值和赠送余额。关闭联动开关可暂停读取，在 DSH 插件管理中移除 `dsh-closure-companion-bridge` 可卸载插件。
+安装后从桌宠菜单启动 DSH。网页版的配置名称为 `web`，安装时使用 `--profile web`。
+
+</details>
 
 ### Antigravity
 
@@ -79,14 +99,7 @@ dsh plugin --profile desktop add ".\plugins\dsh-companion\dsh-closure-companion-
 
 ### DSH 主题
 
-已适配 DSH `0.2.2-rc.5`。在 DSH 中停用其他全局主题，然后从完整 ZIP 解压后的根目录执行下面的命令，安装本版配套的主题包。[从源码生成主题包](启动/DSH%20主题安装.md)
-
-```powershell
-$version = (Get-Item '.\closure-companion-tauri.exe').VersionInfo.ProductVersion
-dsh plugin --profile desktop add ".\themes\dsh\dsh-closure-codex-theme-$version.tgz"
-```
-
-安装后，从系统托盘退出 DSH，再从桌宠菜单启动。在插件管理中停用或移除 `dsh-closure-codex-theme` 可恢复原外观。网页版安装时将 `--profile desktop` 换成 `--profile web`。
+已适配 DSH `0.2.2-rc.5`。在 DSH 中停用其他全局主题，按上面的本地安装步骤启用深色主题。桌宠菜单顶部的「启用主题」决定启动 DSH 时的外观，在 DSH 插件管理中停用或移除 `dsh-closure-codex-theme` 也可恢复原外观。[本地安装步骤](#dsh) · [从源码生成插件包](启动/DSH%20主题安装.md)
 
 ### Antigravity 主题
 
