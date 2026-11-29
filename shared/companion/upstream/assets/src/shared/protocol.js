@@ -44,7 +44,6 @@ export const SETTINGS_DEFAULTS = Object.freeze({
   voiceQueues: Object.freeze(Object.fromEntries(Object.keys(VOICE_SCENES).map((scene) => [scene, Object.freeze([])]))),
   standaloneVoiceQueueMode: 'default',
   standaloneVoiceQueue: Object.freeze([]),
-  toolFailureNotice: true,
   quotaReminderMinutes: 0,
 })
 
@@ -95,7 +94,6 @@ export function normalizeSettings(raw, base) {
         : out.voiceQueues[scene]]
     }))
   }
-  if (typeof raw.toolFailureNotice === 'boolean') out.toolFailureNotice = raw.toolFailureNotice
   // Older saved reminder intervals migrate to manual middle-button lookup.
   out.quotaReminderMinutes = 0
   return out

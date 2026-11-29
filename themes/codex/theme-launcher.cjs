@@ -236,7 +236,7 @@ async function run(options,services={}) {
   if(typeof WebSocket!=='function')throw new Error('请使用完整发行包内的运行时，或安装 Node.js 22 及以上版本。')
   const codexHome=config?.codexHome || process.env.CODEX_HOME || path.join(process.env.USERPROFILE,'.codex')
   // Validate bundled assets before touching an ordinary running app.
-  await api.buildPayload()
+  if(options.mode==='enable')await api.buildPayload()
   if(options['from-menu'] && !config?.profile && !target && !processes.some(item=>!item.headless)) {
     await api.openStoreCodex(pkg)
     for(let attempt=0;attempt<40;attempt++){
@@ -253,6 +253,12 @@ async function run(options,services={}) {
     const {profile,port,browser,restarted,startup}=connection
     if(previous?.browser===browser)await api.stopInjector(previous)
     await api.stopProjectInjectors(browser)
+    session={running:true,profile,codexHome,executable:pkg.executable,port,browser,startup,restarted}
+    if(options.mode==='link') {
+      await writeJson(configFile,{enabled:false,profile,codexHome,project,version:pkg.version})
+      await writeJson(sessionFile,session)
+      return {ok:true,message:'Codex 联动已启用。',restarted,startup,port,profile}
+    }
     const injectorState=path.join(root,'injector-state.json'), control=path.join(root,'injector-control.json')
     await fs.unlink(control).catch(error=>{if(error.code!=='ENOENT')throw error})
     const output=await fs.open(path.join(root,'injector.stdout.log'),'a'), errors=await fs.open(path.join(root,'injector.stderr.log'),'a')
@@ -262,7 +268,7 @@ async function run(options,services={}) {
       await new Promise((resolve,reject)=>{newInjector.once('spawn',resolve);newInjector.once('error',reject)})
       newInjector.unref()
     } finally {await output.close();await errors.close()}
-    session={running:true,profile,executable:pkg.executable,port,browser,startup,restarted,injectorPid:newInjector.pid,injectorEntry:path.join(__dirname,'attach.cjs'),injectorState,control}
+    session={...session,injectorPid:newInjector.pid,injectorEntry:path.join(__dirname,'attach.cjs'),injectorState,control}
     await writeJson(sessionFile,session)
     const state=await waitInjection(injectorState,newInjector.pid)
     const ready=state.targets.some(item=>item.shellReady)
@@ -278,7 +284,7 @@ async function run(options,services={}) {
 }
 async function main() {
   const {values}=parseArgs({options:{mode:{type:'string',default:'enable'},'state-root':{type:'string'},result:{type:'string'},'from-menu':{type:'boolean',default:false}}})
-  if(!['enable','disable','status','inspect'].includes(values.mode))throw new Error('Invalid theme action')
+  if(!['enable','disable','link','status','inspect'].includes(values.mode))throw new Error('Invalid theme action')
   const root=path.resolve(values['state-root'] || path.join(process.env.LOCALAPPDATA,'ClosureCodexTheme'))
   await fs.mkdir(root,{recursive:true})
   let lock

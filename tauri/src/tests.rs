@@ -53,7 +53,7 @@ fn newest_conversation_wins_without_replaying_other_events() {
 }
 
 #[test]
-fn tool_notices_can_arrive_after_the_failure_count_and_fall_back_for_legacy_bridges() {
+fn tool_totals_ignore_legacy_notice_fields() {
     let settings = Settings {
         codex_linked: true,
         dsh_linked: true,
@@ -70,30 +70,27 @@ fn tool_notices_can_arrive_after_the_failure_count_and_fall_back_for_legacy_brid
     set(1, time - 1, json!({"fail":0}));
     hub.snapshot(settings);
     set(0, time + 1, json!({"fail":2,"noticeCount":0}));
-    let quiet = hub.snapshot(settings);
-    assert_eq!(quiet["tools"]["fail"], 2);
-    assert_eq!(quiet["tools"]["noticeCount"], 0);
+    assert_eq!(hub.snapshot(settings)["tools"], json!({"ok":0,"fail":2}));
     set(
         0,
         time + 1,
         json!({"fail":2,"noticeCount":1,"lastFailName":"exec_command"}),
     );
-    let delayed = hub.snapshot(settings);
-    assert_eq!(delayed["tools"]["fail"], 2);
-    assert_eq!(delayed["tools"]["noticeCount"], 1);
-    assert_eq!(delayed["tools"]["lastFailName"], "exec_command");
-    set(1, time + 2, json!({"fail":1,"lastFailName":"dsh-tool"}));
+    assert_eq!(hub.snapshot(settings)["tools"], json!({"ok":0,"fail":2}));
+    set(
+        1,
+        time + 2,
+        json!({"ok":1,"fail":1,"lastFailName":"dsh-tool"}),
+    );
     let legacy = hub.snapshot(settings);
-    assert_eq!(legacy["tools"]["fail"], 3);
-    assert_eq!(legacy["tools"]["noticeCount"], 2);
-    assert_eq!(legacy["tools"]["lastFailName"], "dsh-tool");
+    assert_eq!(legacy["tools"], json!({"ok":1,"fail":3}));
     assert_eq!(hub.snapshot(settings)["tools"], legacy["tools"]);
 }
 
 #[test]
 fn dsh_lease_rejects_stale_snapshots_and_reads_wallets() {
     let temp = tempfile::tempdir().unwrap();
-    let bridge = temp.path().join("ClosureCompanion/bridges");
+    let bridge = temp.path().join("ClosureCompanion/bridges/dsh-cdp");
     let mut value = json!({"version":1,"host":"dsh","instance":"fixture","updatedAt":now(),
         "state":{"tools":{"ok":0,"fail":0},"turnEnd":{"seq":0},"conversations":[]},
         "balance":{"status":"ready","wallets":[{"currency":"CNY","balance":"0.00"},{"currency":"USD","balance":"NaN"}],
@@ -129,25 +126,23 @@ fn windows_accepts_only_the_verified_loopback_listener() {
 }
 
 #[test]
-#[ignore = "requires a running Store Codex with an active account"]
+#[ignore = "requires CDP-enabled Store Codex with an active account"]
 fn codex_reads_live_account_without_logging_balances() {
-    let home = std::env::var_os("CODEX_HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::home_dir().unwrap().join(".codex"));
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    let result = runtime
-        .block_on(codex::account(&home))
-        .expect("Codex app-server did not return account state");
-    assert!(
-        result["quota"]
-            .as_array()
-            .is_some_and(|windows| !windows.is_empty()),
-        "Codex app-server returned no active official quota windows"
-    );
-    let account = codex::Codex::default().tick(&home, &result);
+    let local = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
+    let mut codex = codex::Codex::default();
+    let account = (0..25)
+        .find_map(|_| {
+            let host = codex.tick(&local);
+            if host.account["quota"]
+                .as_array()
+                .is_some_and(|windows| !windows.is_empty())
+            {
+                return Some(host);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            None
+        })
+        .expect("Codex CDP returned no active official quota windows");
     assert!(account.connected);
     let hub = Hub::default();
     hub.set(0, account);
@@ -166,43 +161,10 @@ fn codex_reads_live_account_without_logging_balances() {
 }
 
 #[test]
-#[ignore = "requires a running Store Codex configured for HeJu"]
-fn heju_balance_reaches_the_pet_without_logging_the_amount() {
-    let home = std::env::var_os("CODEX_HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::home_dir().unwrap().join(".codex"));
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    let account = runtime
-        .block_on(codex::account(&home))
-        .expect("no Codex account response");
-    let hub = Hub::default();
-    hub.set(0, codex::Codex::default().tick(&home, &account));
-    let state = hub.snapshot(Settings {
-        codex_linked: true,
-        ..Default::default()
-    });
-    let codex = &state["closureCompanion"]["accounts"][0];
-    assert!(
-        matches!(codex["source"].as_str(), Some("thirdParty")),
-        "HeJu provider was not recognized"
-    );
-    assert!(
-        codex["balance"]["remaining"]
-            .as_f64()
-            .is_some_and(f64::is_finite),
-        "HeJu returned no usable balance (status {})",
-        codex["balanceStatus"].as_str().unwrap_or("unknown")
-    );
-}
-
-#[test]
-#[ignore = "requires the running DSH bridge"]
+#[ignore = "requires DSH to be launched with CDP and the desktop pet to be linked"]
 fn dsh_reads_live_account_without_logging_balances() {
     let local = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
-    let dsh = linked::read_dsh(&local.join("ClosureCompanion/bridges"), now());
+    let dsh = linked::read_dsh(&local.join("ClosureCompanion/bridges/dsh-cdp"), now());
     assert!(
         dsh.connected,
         "DSH did not produce a current bridge snapshot"

@@ -65,7 +65,6 @@ export const VOICE_SCENES = Object.freeze({
   completion: '任务完成',
   startup: '启动联动',
   idle: '空闲五分钟',
-  toolFailure: '工具调用错误',
   question: '联动软件提问',
   answer: '用户提交回答',
 })
@@ -83,7 +82,6 @@ export const DEFAULT_VOICE_QUEUES = Object.freeze({
   ]),
   startup: Object.freeze(['a37']),
   idle: Object.freeze(['a10', 'b16']),
-  toolFailure: Object.freeze(['a31', 'a32']),
   question: Object.freeze(['b10']),
   answer: Object.freeze(['b12', 'b13', 'b14', 'b15']),
 })

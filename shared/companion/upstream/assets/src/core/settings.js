@@ -33,7 +33,7 @@ export function saveSettings(immediate) {
       voice: settings.voice, voiceLanguage: settings.voiceLanguage, voiceVolume: settings.voiceVolume,
       voiceQueueMode: settings.voiceQueueMode, voiceQueues: settings.voiceQueues,
       standaloneVoiceQueueMode: settings.standaloneVoiceQueueMode, standaloneVoiceQueue: settings.standaloneVoiceQueue,
-      toolFailureNotice: settings.toolFailureNotice, quotaReminderMinutes: settings.quotaReminderMinutes,
+      quotaReminderMinutes: settings.quotaReminderMinutes,
     }))
   } catch (err) {}
   // 同时写回宿主（$DSH_HOME/.dshcl.json），换浏览器/清缓存也能恢复

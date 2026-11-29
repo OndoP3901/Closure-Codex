@@ -3,6 +3,7 @@ const path=require('node:path')
 const {parseArgs}=require('node:util')
 const {fileURLToPath}=require('node:url')
 const {connect,evaluate}=require('./cdp.cjs')
+const {buildPayload}=require('./renderer-payload.cjs')
 const {values}=parseArgs({options:{port:{type:'string'},browser:{type:'string'},renderer:{type:'string'},state:{type:'string'},control:{type:'string'}}})
 const port=Number(values.port)
 if(!Number.isInteger(port)||port<1024||port>65535||!values.renderer||!values.state||!values.control)throw Error('Invalid theme helper arguments')
@@ -19,7 +20,7 @@ async function release(entry){
 }
 let anchor
 async function main(){
-  const payload=await fs.readFile(path.join(__dirname,'renderer.js'),'utf8')
+  const payload=await buildPayload()
   anchor=await connect(values.browser,port)
   while(!anchor.closed){
     const control=await fs.readFile(values.control,'utf8').then(JSON.parse).catch(()=>null)

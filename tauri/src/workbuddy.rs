@@ -81,48 +81,34 @@ pub(crate) fn socket_url(value: &Value, port: u16, prefix: &str) -> Option<Url> 
     .then_some(url)
 }
 
-fn recorded_ports<'a>(
-    local: &'a Path,
-    launcher: &'a Path,
-    runtime: &'a Path,
-) -> impl Iterator<Item = u16> + 'a {
-    [
-        "ClosureCompanion/workbuddy-session.json",
-        "ClosureWorkBuddyTheme/session.json",
-    ]
-    .into_iter()
-    .filter_map(|file| {
-        let record = read_json::<Value>(&local.join(file), 64 * 1024).ok()?;
-        let path = record["executable"].as_str()?;
-        let port = record["port"]
-            .as_u64()
-            .and_then(|port| u16::try_from(port).ok())
-            .filter(|port| *port >= 1024)?;
-        ((windows::same_path(Path::new(path), runtime)
-            || windows::same_path(Path::new(path), launcher))
-            && windows::owns_listener(port, runtime))
-        .then_some(port)
-    })
+fn recorded_port(local: &Path, launcher: &Path, runtime: &Path) -> Option<u16> {
+    let file = local.join("ClosureWorkBuddyTheme/session.json");
+    let record: Value = read_json(&file, 64 * 1024).ok()?;
+    let path = Path::new(record["executable"].as_str()?);
+    let port = u16::try_from(record["port"].as_u64()?).ok()?;
+    (port >= 1024
+        && (windows::same_path(path, runtime) || windows::same_path(path, launcher))
+        && windows::owns_listener(port, runtime))
+    .then_some(port)
 }
 
 fn discover(local: &Path, launcher: &Path, executable: &Path) -> Option<(u16, Url)> {
     let renderer = executable
         .parent()?
         .join("resources/app.asar/renderer/index.html");
-    recorded_ports(local, launcher, executable).find_map(|port| {
-        let list = api(port, "list")?;
-        let target = list.as_array()?.iter().find_map(|target| {
-            let page = Url::parse(target["url"].as_str()?).ok()?;
-            (target["type"] == "page"
-                && !page.query_pairs().any(|(k, _)| k == "windowAppId")
-                && page
-                    .to_file_path()
-                    .is_ok_and(|path| windows::same_path(&path, &renderer)))
-            .then(|| socket_url(&target["webSocketDebuggerUrl"], port, "/devtools/page/"))
-            .flatten()
-        })?;
-        Some((port, target))
-    })
+    let port = recorded_port(local, launcher, executable)?;
+    let list = api(port, "list")?;
+    let target = list.as_array()?.iter().find_map(|target| {
+        let page = Url::parse(target["url"].as_str()?).ok()?;
+        (target["type"] == "page"
+            && !page.query_pairs().any(|(k, _)| k == "windowAppId")
+            && page
+                .to_file_path()
+                .is_ok_and(|path| windows::same_path(&path, &renderer)))
+        .then(|| socket_url(&target["webSocketDebuggerUrl"], port, "/devtools/page/"))
+        .flatten()
+    })?;
+    Some((port, target))
 }
 
 pub(crate) struct Debugger {
@@ -262,7 +248,6 @@ impl WorkBuddy {
                     .at
                     .max(event["at"].as_u64().unwrap_or(timestamp).min(timestamp));
                 let data = &event["data"];
-                let reason = failure(&data["error"], "任务执行失败，请查看软件内提示。");
                 match event["kind"].as_str() {
                     Some("start") if !state.active => {
                         state.begin(true);
@@ -274,14 +259,15 @@ impl WorkBuddy {
                             Some("error") => "error",
                             _ => "interrupted",
                         };
-                        if terminal == "error" {
+                        let reason = if terminal == "error" {
+                            let reason =
+                                failure(&data["error"], "任务执行失败，请查看软件内提示。");
                             state.failed(reason);
-                        }
-                        state.end(
-                            terminal,
-                            if terminal == "error" { reason } else { "" },
-                            true,
-                        );
+                            reason
+                        } else {
+                            ""
+                        };
+                        state.end(terminal, reason, true);
                     }
                     Some("mode") => {
                         state.active = true;
@@ -291,11 +277,7 @@ impl WorkBuddy {
                             0
                         };
                     }
-                    Some("tool") => state.tool(
-                        data["failed"] == true,
-                        data["name"].as_str().unwrap_or(""),
-                        failure(&data["error"], "工具执行失败，请查看软件内提示。"),
-                    ),
+                    Some("tool") => state.tool(data["failed"] == true),
                     Some("question") => state.input("question"),
                     Some("answer") => state.input("answer"),
                     Some("usage") => {

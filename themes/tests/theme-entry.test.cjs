@@ -6,6 +6,33 @@ const {buildPalette}=require('../codex/palette.cjs')
 const fs=require('node:fs/promises')
 const os=require('node:os')
 
+test('link mode keeps the verified local Codex session and skips theme loading',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'closure-codex-link-'))
+  t.after(()=>fs.rm(root,{recursive:true,force:true}))
+  const port=19341, browser=`ws://127.0.0.1:${port}/devtools/browser/local`
+  const profile=path.join(root,'profile'), codexHome=path.join(root,'codex-home')
+  await fs.mkdir(profile)
+  await fs.writeFile(path.join(root,'config.json'),JSON.stringify({enabled:true,profile,codexHome}))
+  await fs.writeFile(path.join(root,'session.json'),JSON.stringify({browser,injectorPid:42}))
+  let stopped=0
+  const result=await run({mode:'link','state-root':root,'from-menu':true},{
+    findPackage:async()=>({executable:'official.exe'}),
+    getProcesses:async()=>[{pid:1,profile,port}],
+    verifyOwner:async(p,exe,dir)=>assert.deepEqual([p,exe,dir],[port,'official.exe',profile]),
+    version:async()=>({webSocketDebuggerUrl:browser}),
+    stopInjector:async()=>{stopped++},stopProjectInjectors:async()=>{},
+    buildPayload:async()=>assert.fail('Theme loading is disabled'),
+    openStoreCodex:async()=>assert.fail('The existing session is reusable'),
+  })
+  assert.equal(result.ok,true)
+  assert.equal(stopped,1)
+  const session=JSON.parse(await fs.readFile(path.join(root,'session.json'),'utf8'))
+  assert.equal(session.running,true)
+  assert.equal(session.codexHome,codexHome)
+  assert.equal(session.browser,browser)
+  assert.equal(session.injectorPid,undefined)
+})
+
 test('profile parsing preserves Unicode and spaces across Windows argument forms',()=>{
   const profile='C:\\用户\\My Codex\\profile'
   for(const command of [`exe --user-data-dir="${profile}" --flag`,`exe "--user-data-dir=${profile}" --flag`])assert.equal(parseProfile(command),profile)

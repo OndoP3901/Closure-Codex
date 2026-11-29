@@ -1,7 +1,7 @@
 (async () => {
   const unavailable = { quota: [], accountStatus: 'unavailable' }
   const normalize = name => String(name ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
-  const models = [...document.querySelectorAll('.agy-shell [data-testid="model-selector-trigger"]')]
+  const models = [...document.querySelectorAll(':is(.agy-shell, .agy-inset-shell) [data-testid="model-selector-trigger"]')]
   const trigger = models.find(node => node.getClientRects().length && node.closest('[data-pane-unfocused]') === null)
     ?? models.find(node => node.getClientRects().length)
   const fullName = normalize(trigger?.textContent)

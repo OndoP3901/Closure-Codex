@@ -66,15 +66,4 @@ function summarizeError(error) {
   return category || textReasons.find(([pattern]) => pattern.test(message))?.[1] || ''
 }
 
-function summarizeToolError(item) {
-  const result = item.result
-  const error = summarizeError(item.error) || summarizeError(result?.structuredContent?.error)
-  if (error || !Array.isArray(result?.content)) return error
-  for (const block of result.content.slice(0, 4)) {
-    const reason = block?.type === 'text' && summarizeError(block.text)
-    if (reason) return reason
-  }
-  return ''
-}
-
-module.exports = { summarizeError, summarizeToolError }
+module.exports = { summarizeError }

@@ -328,41 +328,17 @@ fn create_window(app: &AppHandle, options: &Options) -> tauri::Result<()> {
 }
 
 fn start_runtime(app: &AppHandle, local: &Path) {
-    let codex_home = std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(".codex"));
-    let account = std::sync::Arc::new(Mutex::new(Value::Null));
-    let quota_app = app.clone();
-    let quota_home = codex_home.clone();
-    let quota = account.clone();
-    tauri::async_runtime::spawn(async move {
-        let mut next = std::time::Instant::now();
-        loop {
-            if !quota_app.state::<Runtime>().get().codex_linked {
-                *quota.lock().unwrap() = Value::Null;
-                next = std::time::Instant::now();
-            } else if std::time::Instant::now() >= next {
-                let result = codex::account(&quota_home).await;
-                next = std::time::Instant::now()
-                    + Duration::from_secs(if result.is_some() { 60 } else { 5 });
-                *quota.lock().unwrap() = result.unwrap_or_default();
-            }
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
-    });
     let codex_app = app.clone();
+    let codex_local = local.to_path_buf();
     thread::spawn(move || {
         let mut codex = codex::Codex::default();
         let mut enabled = false;
         loop {
             let needed = codex_app.state::<Runtime>().get().codex_linked;
             if needed {
-                let account = account.lock().unwrap().clone();
-                codex_app
-                    .state::<Hub>()
-                    .set(0, codex.tick(&codex_home, &account));
+                codex_app.state::<Hub>().set(0, codex.tick(&codex_local));
             } else if enabled {
-                codex = codex::Codex::default();
+                codex.stop();
                 codex_app.state::<Hub>().set(0, Host::default());
             }
             enabled = needed;
@@ -414,6 +390,7 @@ fn start_runtime(app: &AppHandle, local: &Path) {
     let antigravity_app = app.clone();
     let antigravity_local = local.to_path_buf();
     if let Some(roaming) = std::env::var_os("APPDATA").map(PathBuf::from) {
+        let quota_roaming = roaming.clone();
         thread::spawn(move || {
             let mut next = std::time::Instant::now();
             loop {
@@ -422,7 +399,7 @@ fn start_runtime(app: &AppHandle, local: &Path) {
                     *antigravity_quota.lock().unwrap() = Value::Null;
                     next = std::time::Instant::now();
                 } else if std::time::Instant::now() >= next {
-                    let account = antigravity::account(&antigravity_local, &roaming);
+                    let account = antigravity::account(&antigravity_local, &quota_roaming);
                     next = std::time::Instant::now()
                         + Duration::from_secs(if account.is_some() { 15 } else { 5 });
                     *antigravity_quota.lock().unwrap() = account.unwrap_or_default();
@@ -430,18 +407,29 @@ fn start_runtime(app: &AppHandle, local: &Path) {
                 thread::sleep(Duration::from_secs(1));
             }
         });
+        let antigravity_app = app.clone();
+        let antigravity_local = local.to_path_buf();
+        thread::spawn(move || {
+            let mut tasks = antigravity::Tasks::default();
+            let mut watching = false;
+            loop {
+                let enabled = antigravity_app.state::<Runtime>().get().antigravity_linked;
+                let hub = antigravity_app.state::<Hub>();
+                if enabled {
+                    let account = antigravity_account.lock().unwrap().clone();
+                    hub.set(
+                        linked::ANTIGRAVITY,
+                        tasks.tick(&antigravity_local, &roaming, account),
+                    );
+                } else if watching {
+                    tasks.stop();
+                    hub.set(linked::ANTIGRAVITY, Host::default());
+                }
+                watching = enabled;
+                thread::sleep(Duration::from_millis(750));
+            }
+        });
     }
-    let antigravity_app = app.clone();
-    let antigravity_local = local.to_path_buf();
-    thread::spawn(move || {
-        let mut bridge = antigravity::Bridge::new(&antigravity_local);
-        loop {
-            let enabled = antigravity_app.state::<Runtime>().get().antigravity_linked;
-            let account = antigravity_account.lock().unwrap().clone();
-            bridge.tick(enabled, &antigravity_app.state::<Hub>(), &account);
-            thread::sleep(Duration::from_millis(500));
-        }
-    });
     let window = app.get_webview_window("pet").unwrap();
     thread::spawn(move || {
         let mut last = None;
@@ -504,12 +492,6 @@ fn main() {
     let local = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    if let [flag, event] = args.as_slice() {
-        if flag == "--antigravity-hook" {
-            antigravity::hook(&local, event.to_str().unwrap_or_default());
-            return;
-        }
-    }
     if !has("--smoke") && !has("--worker") {
         let result = windows::supervise(&args);
         if matches!(result, Ok(1)) {

@@ -1,4 +1,4 @@
-use std::{fs, io::Write, path::Path, process::Command};
+use std::{fs, io::Write, path::Path};
 
 use serde::Deserialize;
 
@@ -24,14 +24,33 @@ const THEME_FILES: &[(&str, &[u8])] = theme_files![
     "codex/palette/LICENSE",
     "codex/renderer-payload.cjs",
     "codex/theme-launcher.cjs",
+    "dsh/desktop.cjs",
+    "dsh/renderer.js",
+    "dsh/src/theme.mjs",
+    "dsh/src/palette.mjs",
+    "dsh/src/theme.css",
     "workbuddy/lib/attach.cjs",
     "workbuddy/lib/cdp.cjs",
     "workbuddy/lib/launcher.cjs",
-    "workbuddy/lib/renderer.js",
+    "workbuddy/lib/renderer-payload.cjs",
     "workbuddy/lib/windows.cjs",
+    "workbuddy/src/controller.mjs",
+    "workbuddy/src/palette.mjs",
+    "workbuddy/src/theme.css",
     "workbuddy/LICENSE",
     "antigravity/theme.cjs",
     "antigravity/theme.css",
+];
+
+const DSH_RUNTIME_FILES: &[(&str, &[u8])] = &[
+    (
+        "dsh/runtime/linked-state.cjs",
+        include_bytes!("../../shared/companion/linked-state.cjs"),
+    ),
+    (
+        "dsh/runtime/error-summary.cjs",
+        include_bytes!("../../shared/companion/error-summary.cjs"),
+    ),
 ];
 
 #[derive(Clone, Copy, Deserialize)]
@@ -59,40 +78,6 @@ impl Agent {
         theme_enabled: bool,
         owner: isize,
     ) -> Result<(), String> {
-        let local = &installs.local;
-        if matches!(self, Self::Dsh) {
-            let exe = installs.for_launch(Product::Dsh, owner)?;
-            crate::settings::write_json(
-                &local.join("ClosureCompanionTauri/dsh-theme.json"),
-                &serde_json::json!({ "enabled": theme_enabled }),
-            )
-            .map_err(|error| format!("DSH 主题设置未保存（{error}）"))?;
-            if !windows::show_application(&exe) {
-                Command::new(exe)
-                    .env_remove("ELECTRON_RUN_AS_NODE")
-                    .env_remove("NODE_OPTIONS")
-                    .spawn()
-                    .map_err(|error| format!("DSH 启动失败（{error}）"))?;
-            }
-            return Ok(());
-        }
-        if matches!(self, Self::Codex) && !theme_enabled {
-            let config = local.join("ClosureCodexTheme/config.json");
-            if crate::settings::read_json::<serde_json::Value>(&config, 64 * 1024)
-                .is_ok_and(|value| value["enabled"] == true)
-            {
-                return self.theme(installs, "disable", owner);
-            }
-            let explorer = std::env::var_os("SystemRoot")
-                .map(std::path::PathBuf::from)
-                .ok_or("无法定位 Windows 资源管理器。")?
-                .join("explorer.exe");
-            windows::command(&explorer)
-                .arg(r"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App")
-                .spawn()
-                .map_err(|error| format!("Codex 启动失败（{error}）"))?;
-            return Ok(());
-        }
         self.theme(
             installs,
             if theme_enabled { "enable" } else { "link" },
@@ -103,9 +88,9 @@ impl Agent {
     fn theme(self, installs: &Installs, mode: &str, owner: isize) -> Result<(), String> {
         let (name, script) = match self {
             Self::Codex => ("Codex", "codex/theme-launcher.cjs"),
+            Self::Dsh => ("DSH", "dsh/desktop.cjs"),
             Self::WorkBuddy => ("WorkBuddy", "workbuddy/lib/launcher.cjs"),
             Self::Antigravity => ("Antigravity", "antigravity/theme.cjs"),
-            Self::Dsh => return Err("请在 DSH 插件管理中停用可露希尔主题。".into()),
         };
         let directory = installs.local.join("ClosureCompanionTauri/themes");
         install_theme_files(&directory)
@@ -115,6 +100,7 @@ impl Agent {
             .env_remove("NODE_OPTIONS")
             .arg(directory.join(script));
         let mut codex_result = None;
+        let mut dsh_executable = None;
         match self {
             Self::Codex => {
                 let temp = tempfile::tempdir()
@@ -129,10 +115,14 @@ impl Agent {
                 command.env("CLOSURE_WORKBUDDY_EXE", launcher);
                 command.args(["--mode", mode]);
             }
+            Self::Dsh => {
+                let executable = installs.for_launch(Product::Dsh, owner)?;
+                command.env("CLOSURE_DSH_EXE", &executable).arg(mode);
+                dsh_executable = Some(executable);
+            }
             Self::Antigravity => {
                 command.arg(mode);
             }
-            Self::Dsh => unreachable!(),
         }
         let output = command.output().map_err(|error| {
             if error.kind() == std::io::ErrorKind::NotFound {
@@ -142,6 +132,9 @@ impl Agent {
             }
         })?;
         if output.status.success() {
+            if let Some(executable) = dsh_executable {
+                windows::show_application(&executable);
+            }
             return Ok(());
         }
         if let Some(temp) = codex_result {
@@ -169,7 +162,7 @@ impl Agent {
 }
 
 fn install_theme_files(directory: &Path) -> std::io::Result<()> {
-    for (relative, contents) in THEME_FILES {
+    for (relative, contents) in THEME_FILES.iter().chain(DSH_RUNTIME_FILES) {
         let file = directory.join(relative);
         if fs::read(&file).is_ok_and(|current| current == *contents) {
             continue;

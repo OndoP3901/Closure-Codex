@@ -37,7 +37,7 @@ function accountLines(account) {
   }
   if (account.host === 'codex') {
     const values = modelQuotaLines(account)
-    return values.length ? values.map(line => prefix + ' ' + line) : ['Codex：账户余额暂不可用']
+    return values.length ? values.map(line => prefix + ' ' + line) : ['Codex：官方账户额度暂不可用']
   }
   if (account.host === 'antigravity') {
     if (account.accountStatus === 'disconnected') return ['Antigravity：等待额度连接']
@@ -50,23 +50,6 @@ function accountLines(account) {
 
 function modelQuotaLines(companion) {
   const lines = []
-  if (companion?.source === 'thirdParty') {
-    const balance = companion.balance
-    if (Number.isFinite(balance?.remaining)) {
-      lines.push([`HeJu 账户余额 ${balance.remaining.toFixed(2)}`, balance.unit].filter(Boolean).join(' '))
-    } else {
-      const reason = {
-        'no-key': '未找到此中转站的 API Key',
-        unauthorized: 'API Key 认证失败',
-        'rate-limited': '请求频繁，请稍后再查',
-        timeout: '查询超时',
-        network: '连接失败',
-        'service-error': '服务暂不可用',
-        'invalid-response': '服务返回的余额格式无法识别',
-      }[companion.balanceStatus] || '余额暂不可用'
-      lines.push('HeJu：' + reason)
-    }
-  }
   for (const { minutes, remaining } of companion?.quota || []) {
     const window = minutes % 1440 === 0 ? minutes / 1440 + ' 天'
       : minutes % 60 === 0 ? minutes / 60 + ' 小时' : minutes + ' 分钟'

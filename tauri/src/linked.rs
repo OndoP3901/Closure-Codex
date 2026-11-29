@@ -12,7 +12,7 @@ use crate::settings::{read_json, write_json, Settings};
 pub const HOSTS: [&str; 4] = ["codex", "dsh", "workbuddy", "antigravity"];
 const NAMES: [&str; HOSTS.len()] = ["Codex", "DSH", "WorkBuddy", "Antigravity"];
 pub const ANTIGRAVITY: usize = 3;
-const SIGNALS: usize = 7;
+const SIGNALS: usize = 6;
 
 pub fn now() -> u64 {
     SystemTime::now()
@@ -149,9 +149,6 @@ impl Hub {
                 if *amount != 0 {
                     state.details[position] = match position {
                         1 => value["turnEnd"].clone(),
-                        6 => {
-                            json!({"lastFailName": value["tools"]["lastFailName"], "lastFailReason": value["tools"]["lastFailReason"]})
-                        }
                         4 => json!({"message": value["errors"]["message"]}),
                         5 => json!({"scene": value["userInput"]["scene"]}),
                         _ => Value::Null,
@@ -174,7 +171,7 @@ impl Hub {
         }
         json!({
             "closureCompanion":companion,"work":work,"turnStartSeq":state.totals[0],"turnEnd":end,
-            "tools":with(&state.details[6], json!({"ok":state.totals[2],"fail":state.totals[3],"noticeCount":state.totals[6]})),
+            "tools":{"ok":state.totals[2],"fail":state.totals[3]},
             "errors":with(&state.details[4], json!({"count":state.totals[4]})),
             "userInput":with(&state.details[5], json!({"seq":state.totals[5]})),
         })
@@ -184,15 +181,13 @@ impl Hub {
 fn counters(value: &Value) -> [u64; SIGNALS] {
     let count = |v: &Value| v.as_u64().unwrap_or_default();
     let tools = &value["tools"];
-    let failed = count(&tools["fail"]);
     [
         count(&value["turnStartSeq"]),
         count(&value["turnEnd"]["seq"]),
         count(&tools["ok"]),
-        failed,
+        count(&tools["fail"]),
         count(&value["errors"]["count"]),
         count(&value["userInput"]["seq"]),
-        tools["noticeCount"].as_u64().unwrap_or(failed),
     ]
 }
 
@@ -207,7 +202,7 @@ fn with(base: &Value, fields: Value) -> Value {
 }
 
 pub fn dsh(directory: &Path, enabled: bool) -> Host {
-    let directory = directory.join("ClosureCompanion/bridges");
+    let directory = directory.join("ClosureCompanion/bridges/dsh-cdp");
     let timestamp = now();
     if write_json(
         &directory.join("dsh-request.json"),
@@ -287,14 +282,11 @@ pub struct Conversation {
     complete: u64,
     tool_ok: u64,
     tool_fail: u64,
-    tool_notices: u64,
     errors: u64,
     input: u64,
     end_kind: String,
     error: String,
     end_reason: String,
-    tool_name: String,
-    tool_reason: String,
     scene: String,
 }
 
@@ -320,31 +312,12 @@ impl Conversation {
         self.error = reason.into();
     }
 
-    pub fn tool(&mut self, failed: bool, name: &str, reason: &str) {
+    pub fn tool(&mut self, failed: bool) {
         if failed {
-            self.count_tool_failure();
-            self.notify_tool_failure(name, reason);
+            self.tool_fail += 1;
         } else {
             self.tool_ok += 1;
         }
-    }
-
-    pub fn count_tool_failure(&mut self) {
-        self.tool_fail += 1;
-    }
-
-    pub fn notify_tool_failure(&mut self, name: &str, reason: &str) {
-        self.tool_notices += 1;
-        if name.len() <= 64
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b" _.:/-".contains(&b))
-        {
-            self.tool_name = name.into();
-        } else {
-            self.tool_name.clear();
-        }
-        self.tool_reason = reason.into();
     }
 
     pub fn input(&mut self, kind: &str) {
@@ -367,7 +340,7 @@ impl Conversation {
         json!({
             "id":id,"lastActivityAt":self.at,"work":{"active":active,"mode":mode},
             "turnStartSeq":self.start,"turnEnd":{"seq":self.complete,"kind":self.end_kind,"reason":self.end_reason},
-            "tools":{"ok":self.tool_ok,"fail":self.tool_fail,"noticeCount":self.tool_notices,"lastFailName":self.tool_name,"lastFailReason":self.tool_reason},
+            "tools":{"ok":self.tool_ok,"fail":self.tool_fail},
             "errors":{"count":self.errors,"message":self.error},"userInput":{"seq":self.input,"scene":self.scene},
             "closureCompanion":{"tokenUsage":usage}
         })
@@ -487,34 +460,13 @@ fn message_failure(message: &str) -> Option<&'static str> {
 }
 
 pub fn failure<'a>(value: &Value, default: &'a str) -> &'a str {
-    let errors = [
-        value.get("error"),
-        value.pointer("/result/structuredContent/error"),
-        value.pointer("/result/structured_content/error"),
-        value.pointer("/result/error"),
-        Some(value),
-    ]
-    .into_iter()
-    .flatten();
+    let errors = [value.get("error"), Some(value)].into_iter().flatten();
     errors
         .clone()
         .find_map(structured_failure)
         .or_else(|| {
             errors
                 .filter_map(|e| e.as_str().or_else(|| e["message"].as_str()))
-                .find_map(message_failure)
-        })
-        .or_else(|| {
-            if value["type"] != "McpToolCall" {
-                return None;
-            }
-            value
-                .pointer("/result/content")?
-                .as_array()?
-                .iter()
-                .take(4)
-                .filter(|block| block["type"] == "text")
-                .filter_map(|block| block["text"].as_str())
                 .find_map(message_failure)
         })
         .unwrap_or(default)

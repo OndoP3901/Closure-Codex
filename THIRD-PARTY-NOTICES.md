@@ -1,10 +1,10 @@
-# 第三方许可与素材授权
+# 第三方许可与素材版权声明
 
-适用于「可露希尔的 Codex」v0.11.0 Windows x64 完整发行包。组件表中的数字指向本文件内的许可原文或署名，可离线查阅。
+适用于「可露希尔的 Codex」v1.0.0 Windows x64 完整发行包。组件表中的数字指向本文件内的许可原文或署名，可离线查阅。
 
 ## 角色、声音与字体
 
-《明日方舟》可露希尔的 Spine 模型、贴图和界面音效版权归上海鹰角网络所有。干员配音和卫戍协议终端语音版权归游戏权利人所有。本项目已取得随本项目公开发行这些素材的单独授权。其他项目如需公开分发，应另行取得权利人许可。上游允许使用者从自己的游戏安装中提取素材供个人本机使用。[配音来源](https://arknights.wiki.gg/wiki/Closure/Dialogue)
+《明日方舟》可露希尔的 Spine 模型、贴图和界面音效版权归上海鹰角网络所有。干员配音和卫戍协议终端语音版权归游戏权利人所有。本项目出于非商业同人创作目的使用上述游戏内素材。[配音来源](https://arknights.wiki.gg/wiki/Closure/Dialogue)
 
 桌宠使用 Fusion Pixel 的 12px 简体中文比例版。表中列出了字体及其字形来源的授权与署名。[Fusion Pixel 2026.11.10](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10)
 
@@ -15,7 +15,7 @@
 | 桌宠上游代码 | MIT | Copyright (c) 2026 FSYRG<br>[1](#notice-1) |
 | Codex 和 WorkBuddy 主题 | MIT | Copyright (c) 2026 FSYRG<br>[1](#notice-1) |
 | DSH 主题 | MIT | [2](#notice-2) |
-| DSH 联动桥 | MIT | Copyright (c) 2026 Closure Codex contributors<br>[1](#notice-1) |
+| DSH CDP 联动 | MIT | Copyright (c) 2026 Closure Codex contributors<br>[1](#notice-1) |
 | Spine WebGL 与 Canvas 运行时 3.8 | Spine Runtimes License | [3](#notice-3) |
 | Fusion Pixel 12px | SIL OFL 1.1 | [4](#notice-4)、[5](#notice-5) |
 | Ark Pixel Font | SIL OFL 1.1 | [6](#notice-6)、[5](#notice-5) |
@@ -102,8 +102,6 @@ WebView2 Loader 的声明取自与本版静态链接库一致的微软 SDK。Rus
 | [miniz_oxide 0.9.1](https://crates.io/crates/miniz_oxide/0.9.1) | MIT OR Zlib OR Apache-2.0 | Copyright 2013-2014 RAD Game Tools and Valve Software<br>Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC<br>Copyright (c) 2017 Frommi<br>Copyright (c) 2017-2024 oyvindln<br>[1](#notice-1)、[22](#notice-22) |
 | [mio 1.2.5](https://crates.io/crates/mio/1.2.5) | MIT | Copyright (c) 2014 Carl Lerche and other MIO contributors<br>[1](#notice-1) |
 | [muda 0.20.0](https://crates.io/crates/muda/0.20.0) | Apache-2.0 OR MIT | Copyright (c) 2022-2022 Tauri Programme within The Commons Conservancy<br>PackageCopyrightText: 2020-2022, The Tauri Programme in the Commons Conservancy<br>[1](#notice-1) |
-| [notify 8.2.2](https://crates.io/crates/notify/8.2.2) | CC0-1.0 | [23](#notice-23) |
-| [notify-types 2.3.1](https://crates.io/crates/notify-types/2.3.1) | MIT OR Apache-2.0 | Copyright 2023 Notify Contributors<br>Copyright (c) 2023 Notify Contributors<br>[1](#notice-1) |
 | [num-bigint 0.4.8](https://crates.io/crates/num-bigint/0.4.8) | MIT OR Apache-2.0 | Copyright (c) 2014 The Rust Project Developers<br>[1](#notice-1) |
 | [num-conv 0.2.2](https://crates.io/crates/num-conv/0.2.2) | MIT OR Apache-2.0 | Copyright (c) Jacob Pratt<br>[1](#notice-1) |
 | [num-integer 0.1.47](https://crates.io/crates/num-integer/0.1.47) | MIT OR Apache-2.0 | Copyright (c) 2014 The Rust Project Developers<br>[1](#notice-1) |
@@ -2197,54 +2195,6 @@ Permission is granted to anyone to use this software for any purpose, including 
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 
 3. This notice may not be removed or altered from any source distribution.
-~~~
-
-<a id="notice-23"></a>
-
-### 23. CC0 1.0
-
-~~~text
-Creative Commons CC0 1.0 Universal
-
-<<beginOptional;name=ccOptionalIntro>> CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED HEREUNDER.  <<endOptional>>
-
-Statement of Purpose
-
-The laws of most jurisdictions throughout the world automatically confer exclusive Copyright and Related Rights (defined below) upon the creator and subsequent owner(s) (each and all, an "owner") of an original work of authorship and/or a database (each, a "Work").
-
-Certain owners wish to permanently relinquish those rights to a Work for the purpose of contributing to a commons of creative, cultural and scientific works ("Commons") that the public can reliably and without fear of later claims of infringement build upon, modify, incorporate in other works, reuse and redistribute as freely as possible in any form whatsoever and for any purposes, including without limitation commercial purposes. These owners may contribute to the Commons to promote the ideal of a free culture and the further production of creative, cultural and scientific works, or to gain reputation or greater distribution for their Work in part through the use and efforts of others.
-
-For these and/or other purposes and motivations, and without any expectation of additional consideration or compensation, the person associating CC0 with a Work (the "Affirmer"), to the extent that he or she is an owner of Copyright and Related Rights in the Work, voluntarily elects to apply CC0 to the Work and publicly distribute the Work under its terms, with knowledge of his or her Copyright and Related Rights in the Work and the meaning and intended legal effect of CC0 on those rights.
-
-1. Copyright and Related Rights. A Work made available under CC0 may be protected by copyright and related or neighboring rights ("Copyright and Related Rights"). Copyright and Related Rights include, but are not limited to, the following:
-
-     i. the right to reproduce, adapt, distribute, perform, display, communicate, and translate a Work;
-
-     ii. moral rights retained by the original author(s) and/or performer(s);
-
-     iii. publicity and privacy rights pertaining to a person's image or likeness depicted in a Work;
-
-     iv. rights protecting against unfair competition in regards to a Work, subject to the limitations in paragraph 4(a), below;
-
-     v. rights protecting the extraction, dissemination, use and reuse of data in a Work;
-
-     vi. database rights (such as those arising under Directive 96/9/EC of the European Parliament and of the Council of 11 March 1996 on the legal protection of databases, and under any national implementation thereof, including any amended or successor version of such directive); and
-
-     vii. other similar, equivalent or corresponding rights throughout the world based on applicable law or treaty, and any national implementations thereof.
-
-2. Waiver. To the greatest extent permitted by, but not in contravention of, applicable law, Affirmer hereby overtly, fully, permanently, irrevocably and unconditionally waives, abandons, and surrenders all of Affirmer's Copyright and Related Rights and associated claims and causes of action, whether now known or unknown (including existing as well as future claims and causes of action), in the Work (i) in all territories worldwide, (ii) for the maximum duration provided by applicable law or treaty (including future time extensions), (iii) in any current or future medium and for any number of copies, and (iv) for any purpose whatsoever, including without limitation commercial, advertising or promotional purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each member of the public at large and to the detriment of Affirmer's heirs and successors, fully intending that such Waiver shall not be subject to revocation, rescission, cancellation, termination, or any other legal or equitable action to disrupt the quiet enjoyment of the Work by the public as contemplated by Affirmer's express Statement of Purpose.
-
-3. Public License Fallback. Should any part of the Waiver for any reason be judged legally invalid or ineffective under applicable law, then the Waiver shall be preserved to the maximum extent permitted taking into account Affirmer's express Statement of Purpose. In addition, to the extent the Waiver is so judged Affirmer hereby grants to each affected person a royalty-free, non transferable, non sublicensable, non exclusive, irrevocable and unconditional license to exercise Affirmer's Copyright and Related Rights in the Work (i) in all territories worldwide, (ii) for the maximum duration provided by applicable law or treaty (including future time extensions), (iii) in any current or future medium and for any number of copies, and (iv) for any purpose whatsoever, including without limitation commercial, advertising or promotional purposes (the "License"). The License shall be deemed effective as of the date CC0 was applied by Affirmer to the Work. Should any part of the License for any reason be judged legally invalid or ineffective under applicable law, such partial invalidity or ineffectiveness shall not invalidate the remainder of the License, and in such case Affirmer hereby affirms that he or she will not (i) exercise any of his or her remaining Copyright and Related Rights in the Work or (ii) assert any associated claims and causes of action with respect to the Work, in either case contrary to Affirmer's express Statement of Purpose.
-
-4. Limitations and Disclaimers.
-
-     a. No trademark or patent rights held by Affirmer are waived, abandoned, surrendered, licensed or otherwise affected by this document.
-
-     b. Affirmer offers the Work as-is and makes no representations or warranties of any kind concerning the Work, express, implied, statutory or otherwise, including without limitation warranties of title, merchantability, fitness for a particular purpose, non infringement, or the absence of latent or other defects, accuracy, or the present or absence of errors, whether or not discoverable, all to the greatest extent permissible under applicable law.
-
-     c. Affirmer disclaims responsibility for clearing rights of other persons that may apply to the Work or any use thereof, including without limitation any person's Copyright and Related Rights in the Work. Further, Affirmer disclaims responsibility for obtaining any necessary consents, permissions or other rights required for any use of the Work.
-
-     d. Affirmer understands and acknowledges that Creative Commons is not a party to this document and has no duty or obligation with respect to this CC0 or use of the Work.
 ~~~
 
 <a id="notice-24"></a>

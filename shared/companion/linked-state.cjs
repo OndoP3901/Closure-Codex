@@ -38,13 +38,9 @@ function createLinkedState({ now = Date.now } = {}) {
       s.mode = data.mode === 'outputting' ? 'outputting' : 'thinking'
       s.talkUntil = s.mode === 'outputting' ? now() + 1800 : 0
     } else if (kind === 'tool') {
-      if (data.failed) {
-        for (const target of [state, s]) {
-          target.tools.fail++
-          target.tools.lastFailName = /^[\w .:/-]{1,64}$/.test(data.name || '') ? data.name : undefined
-          target.tools.lastFailReason = summarizeError(data.error) || '工具执行失败，请查看软件内提示。'
-        }
-      } else { state.tools.ok++; s.tools.ok++ }
+      const result = data.failed ? 'fail' : 'ok'
+      state.tools[result]++
+      s.tools[result]++
     } else if (kind === 'question' || kind === 'answer') {
       state.userInput = { seq: state.userInput.seq + 1, scene: kind }
       s.userInput = { seq: s.userInput.seq + 1, scene: kind }

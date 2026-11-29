@@ -4,6 +4,7 @@ const net=require('node:net')
 const {spawn}=require('node:child_process')
 const {parseArgs}=require('node:util')
 const {powershellJson}=require('./windows.cjs')
+const {buildPayload}=require('./renderer-payload.cjs')
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const readJson=file=>fs.readFile(file,'utf8').then(JSON.parse).catch(()=>null)
 async function writeJson(file,value){await fs.writeFile(file+'.tmp',JSON.stringify(value,null,2));await fs.rename(file+'.tmp',file)}
@@ -131,20 +132,13 @@ async function run(options,services={}){
   let processes=await api.getProcesses(pkg),target=selectTarget(processes)
   if(options.mode==='inspect')return {ok:true,installed:pkg,target,theme:previous?.running===true}
   if(options.mode==='enable'){
-    await fs.readFile(path.join(__dirname,'renderer.js'),'utf8')
+    await buildPayload()
     if(typeof WebSocket!=='function')throw Error('主题需要 Node.js 22 或更新版本。')
   }
   let port,browser
   if(previous?.browser&&(equalPath(previous.executable,pkg.executable)||equalPath(previous.executable,pkg.launcher))){
     try{await api.verifyOwner(previous.port,pkg);browser=await api.waitBrowser(pkg,previous.port);port=previous.port}catch{browser=null}
     if(previous.running&&browser&&browser===previous.browser)await api.stopHelper(previous)
-  }
-  if(!browser){
-    // The previous desktop-pet launcher may have started a link-only session.
-    const linked=await readJson(path.join(process.env.LOCALAPPDATA,'ClosureCompanion/workbuddy-session.json'))
-    if((equalPath(linked?.executable,pkg.executable)||equalPath(linked?.executable,pkg.launcher))&&Number.isInteger(linked.port)&&linked.port>=1024&&linked.port<=65535){
-      try{await api.verifyOwner(linked.port,pkg);browser=await api.waitBrowser(pkg,linked.port);port=linked.port}catch{browser=null}
-    }
   }
   if(!browser){
     const configDir=process.env.WORKBUDDY_CONFIG_DIR||process.env.CODEBUDDY_CONFIG_DIR||path.join(process.env.USERPROFILE,'.workbuddy')

@@ -46,23 +46,21 @@ export function createState(deps) {
   let workingSpoken = false
   let idleSpoken = false
 
-  function react(name, message, sound, duration, voiceScene) {
+  function react(name, message, sound, duration) {
     return playOverlay(name, undefined, function () {
-      if (message && !(voiceScene && deps.showDialogue(voiceScene, message, duration))) {
-        showBubble(message, duration)
-      }
+      if (message) showBubble(message, duration)
       if (sound) playSound(sound)
     })
   }
 
-  function toolOverlay(name, message, sound, duration, voiceScene) {
+  function celebrateToolSuccess() {
     var now = Date.now()
     toolPlayTimes = toolPlayTimes.filter(function (t) { return now - t < TOOL_WINDOW })
     var last = toolPlayTimes.length ? toolPlayTimes[toolPlayTimes.length - 1] : 0
     if (now - last < TOOL_MIN_GAP) return false
     if (toolPlayTimes.length >= TOOL_WINDOW_MAX) return false
     toolPlayTimes.push(now)
-    react(name, message, sound, duration, voiceScene)
+    playOverlay('Happy')
     return true
   }
 
@@ -127,29 +125,17 @@ export function createState(deps) {
       var terminalFailure = curTurnEnd > prevTurnEnd && kind !== 'completed'
       var prevErrCount = (prev.errors && prev.errors.count) || 0
       var curErrCount = (s.errors && s.errors.count) || 0
-      const toolNotice = (s.tools?.noticeCount ?? s.tools?.fail ?? 0) > (prev.tools?.noticeCount ?? prev.tools?.fail ?? 0)
-      if (s.tools && prev.tools) {
-        // 工具成功：只保留概率性的 Happy 动画，不出气泡、不播音效
-        if (toolNotice && !terminalFailure && curErrCount <= prevErrCount) {
-          if (settings.toolFailureNotice) {
-            const name = s.tools.lastFailName
-            const title = name ? '博士，' + name + ' 报错了。' : '博士，刚才那个工具没跑起来。'
-            toolOverlay('Sad_Begin', title + '\n' + (s.tools.lastFailReason || UNKNOWN_ERROR_NOTICE), 'fail', 4600,
-              s.closureCompanion ? 'toolFailure' : undefined)
-          }
-        } else if (s.tools.fail === prev.tools.fail && s.tools.ok > prev.tools.ok) {
-          var successCount = s.tools.ok - prev.tools.ok
-          // 一次轮询合并了多次成功时，保留每次工具成功原有的庆祝概率。
-          if (Math.random() < 1 - Math.pow(1 - HAPPY_CHANCE, successCount)) toolOverlay('Happy')
-        }
+      if (s.tools && prev.tools && s.tools.fail === prev.tools.fail && s.tools.ok > prev.tools.ok) {
+        const successCount = s.tools.ok - prev.tools.ok
+        // 一次轮询合并了多次成功时，保留每次工具成功原有的庆祝概率。
+        if (Math.random() < 1 - Math.pow(1 - HAPPY_CHANCE, successCount)) celebrateToolSuccess()
       }
       // 模型/轮次级错误：只报反馈内容（气泡此时不显示余额/花费）
       if (curErrCount > prevErrCount && !terminalFailure) {
         react('Sad_Begin', '嗯？怎么在这儿报错了？\n' + (s.errors.message || UNKNOWN_ERROR_NOTICE), 'fail', 4600)
       }
       // 本轮结束（turn/end）：完成 / 中断 / 出错各给一句反馈
-      const toolFailed = settings.toolFailureNotice && toolNotice
-      const canSpeak = curErrCount <= prevErrCount && !toolFailed
+      const canSpeak = curErrCount <= prevErrCount
       const inputScene = s.userInput?.scene
       const inputSpoken = s.closureCompanion && canSpeak && !terminalFailure &&
         (s.userInput?.seq ?? 0) > (prev.userInput?.seq ?? 0) &&

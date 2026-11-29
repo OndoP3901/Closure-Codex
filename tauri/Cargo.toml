@@ -1,6 +1,6 @@
 [package]
 name = "closure-companion-tauri"
-version = "0.11.0"
+version = "1.0.0"
 edition = "2021"
 publish = false
 
@@ -9,20 +9,18 @@ ico = "0.6"
 tauri-build = "2"
 
 [dependencies]
-chrono = "0.4"
 lewton = "0.10"
-notify = { version = "8", default-features = false }
 rodio = { version = "0.21", default-features = false, features = ["playback"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["custom-protocol", "tray-icon"] }
 tauri-plugin-single-instance = "2"
 tempfile = "3"
-tokio = { version = "1", features = ["sync", "time", "process", "io-util"] }
+tokio = { version = "1", features = ["sync"] }
+toml = "1"
 tungstenite = "0.28"
 ureq = { version = "3", features = ["json"] }
 url = "2"
-walkdir = "2"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"

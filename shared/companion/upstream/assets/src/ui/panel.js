@@ -429,36 +429,10 @@ export function createPanel(deps) {
     panel.appendChild(previews)
 
     if (deps.getRuntimeSettings || !deps.standalone) {
-      const notifications = document.createElement('details')
-      notifications.style.cssText = previews.style.cssText
-      const heading = document.createElement('summary')
-      heading.textContent = '提醒与播报'
-      heading.style.cursor = 'pointer'
-      notifications.appendChild(heading)
-
       const quotaRow = row('账户余额')
       const hint = document.createElement('span')
       hint.textContent = '中键点击桌宠查看'
       quotaRow.appendChild(hint)
-      notifications.appendChild(quotaRow)
-
-      {
-        const key = 'toolFailureNotice'
-        const label = '工具失败提示'
-        const settingRow = row(label)
-        const checkbox = document.createElement('input')
-        checkbox.type = 'checkbox'
-        checkbox.checked = settings[key]
-        checkbox.setAttribute('aria-label', label)
-        checkbox.addEventListener('change', () => {
-          settings[key] = checkbox.checked
-          saveSettings(true)
-        })
-        settingRow.appendChild(checkbox)
-        notifications.appendChild(settingRow)
-      }
-      notifications.addEventListener('toggle', positionPanel)
-      panel.appendChild(notifications)
     }
 
     // 操作

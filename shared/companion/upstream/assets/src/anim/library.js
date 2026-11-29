@@ -23,6 +23,6 @@ export const LOOP_MODES = {
 export const THINK_NOD_MIN_MS = 1200
 export const THINK_NOD_MAX_MS = 3200
 
-// 工具调用成功 → 播 Happy 的概率（失败仍然必播 Sad_Begin）
+// 工具调用成功时播放 Happy 的概率。
 export const HAPPY_CHANCE = 0.25
 

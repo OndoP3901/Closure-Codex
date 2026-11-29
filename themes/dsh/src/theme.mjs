@@ -1,9 +1,7 @@
 import { TOKENS } from './palette.mjs'
 
-const ID = 'dsh-closure-codex-theme'
+const ID = 'closure-companion-dsh-theme'
 const ATTRIBUTE = 'data-closure-dsh-theme'
-const CSS = '__CLOSURE_DSH_CSS__'
-export const inject = ['theme']
 
 // DOM seats are verified from the public layout attributes, never CSS hashes,
 // translated labels, or chat contents. No element is moved or replaced.
@@ -34,12 +32,11 @@ function locate(doc) {
     childWithSlot('sidebar.session.action'), childWithSlot('sidebar.settings'), captionProbe || null]
 }
 
-function mount(doc) {
+function mount(doc, css) {
   const root = doc.documentElement
   const previous = root.getAttribute(ATTRIBUTE)
   const style = doc.createElement('style')
-  style.dataset.plugin = ID
-  style.textContent = CSS
+  style.textContent = css
   doc.head.append(style)
   root.setAttribute(ATTRIBUTE, 'on')
   const classes = ['frame', 'sidebar-column', 'sidebar', 'center', 'rightbar', 'navigation',
@@ -142,7 +139,7 @@ function mount(doc) {
   }
 }
 
-function applyAppearance(ctx) {
+export function applyAppearance(ctx, css) {
   // A registered theme id is temporary in DSH. Reapply after asynchronous
   // durable-preference hydration, remembering that latest preference for unload.
   const theme = ctx.theme
@@ -159,7 +156,7 @@ function applyAppearance(ctx) {
     if (!scheduled) { scheduled = true; queueMicrotask(select) }
   })
   theme.setTheme(ID)
-  const unmount = typeof document === 'undefined' ? () => {} : mount(document)
+  const unmount = typeof document === 'undefined' ? () => {} : mount(document, css)
   return () => {
     disposed = true
     off()
@@ -170,41 +167,4 @@ function applyAppearance(ctx) {
     }
     unregister()
   }
-}
-
-export function apply(ctx) {
-  ctx.effect(() => {
-    if (window.location?.protocol !== 'dsh-app:') return applyAppearance(ctx)
-
-    let disposed = false, pending = false, restoreAppearance
-    async function sync() {
-      if (pending) return
-      pending = true
-      try {
-        const response = await window.fetch('/api/closure-dsh-theme', {
-          cache: 'no-store',
-          signal: AbortSignal.timeout(2000),
-        })
-        if (!response.ok) return
-        const { enabled } = await response.json()
-        if (disposed) return
-        if (enabled === true && !restoreAppearance) restoreAppearance = applyAppearance(ctx)
-        if (enabled === false && restoreAppearance) {
-          restoreAppearance()
-          restoreAppearance = undefined
-        }
-      } catch {
-        // The desktop host may be restarting. Keep the current appearance and retry.
-      } finally {
-        pending = false
-      }
-    }
-    void sync()
-    const timer = window.setInterval(sync, 500)
-    return () => {
-      disposed = true
-      window.clearInterval(timer)
-      restoreAppearance?.()
-    }
-  }, `${ID}: appearance and layout`)
 }
