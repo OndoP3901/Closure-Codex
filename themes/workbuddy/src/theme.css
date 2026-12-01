@@ -64,10 +64,16 @@ html[data-closure-workbuddy-theme="on"] :is(.teams-container,.teams-grid-scroll-
   background-image:var(--closure-ambient) !important;
   background-repeat:no-repeat;
 }
+html[data-closure-workbuddy-theme="on"] .layout-window-frame__outlet .conversation-shell {
+  background-color:transparent !important;
+}
 html[data-closure-workbuddy-theme="on"] :is(.cr-input-container,.cr-input-box__main) {
   background:var(--wb-bg-card) !important;
   color:var(--wb-text-strong) !important;
   border-color:var(--wb-border-default) !important;
+}
+html[data-closure-workbuddy-theme="on"] .conversation-input__box .cr-input-toolbar__right {
+  background-color:var(--wb-bg-card) !important;
 }
 @media screen and (forced-colors: none) {
   html[data-closure-workbuddy-theme="on"] :is([data-view-id="sidebar"], .conversation-list--hover-peek) {
