@@ -152,10 +152,30 @@ async function waitInjection(stateFile,pid) {
   if(state?.injectorPid!==pid || !state.targets?.some(target=>target.installed))throw new Error('没有找到可加载主题的 Codex 页面。')
   return state
 }
-async function checkProfile(profile) {
+async function isDirectory(target) {
+  const info=await fs.stat(target).catch(()=>null)
+  return !!info?.isDirectory()
+}
+// MSIX 打包应用会把 %APPDATA% / %LOCALAPPDATA% 重定向到包容器，
+// 进程命令行里保留的仍是逻辑路径。商店版 Codex 的配置目录因此只存在于
+// %LOCALAPPDATA%\Packages\<家庭名>\LocalCache\{Roaming|Local}\ 下。
+function virtualizedRoot(profile, family, env=process.env) {
+  if(!family || !env.LOCALAPPDATA)return null
+  for(const [key,segment] of [['APPDATA','Roaming'],['LOCALAPPDATA','Local']]) {
+    const root=env[key]
+    if(!root)continue
+    const relative=path.relative(root,profile)
+    if(!relative || relative.startsWith('..') || path.isAbsolute(relative))continue
+    return path.join(env.LOCALAPPDATA,'Packages',family,'LocalCache',segment,relative)
+  }
+  return null
+}
+async function checkProfile(profile, family) {
   if(typeof profile!=='string' || !path.isAbsolute(profile) || /["\r\n]/.test(profile))throw new Error('Codex 配置目录无效。')
-  const directory=await fs.stat(profile).catch(()=>null)
-  if(!directory?.isDirectory())throw new Error('之前的 Codex 配置目录已不存在。请先正常打开 Codex，再运行主题入口以重新识别。')
+  if(await isDirectory(profile))return
+  const mirrored=virtualizedRoot(profile, family)
+  if(mirrored && await isDirectory(mirrored))return
+  throw new Error('之前的 Codex 配置目录已不存在（已一并检查商店版的虚拟化路径）。请先正常打开 Codex，确认主界面出现后再运行主题入口。')
 }
 async function prepareConnection({api,pkg,config,codexHome,processes,rememberProfile}) {
   let target=selectTarget(processes,config)
@@ -172,7 +192,7 @@ async function prepareConnection({api,pkg,config,codexHome,processes,rememberPro
   // First setup learns the real running profile. Later launches reuse it directly.
   if(!target && !config?.profile)throw new Error('首次使用主题，请先正常打开 Microsoft Store 版 Codex，等待主界面出现后，再运行主题入口。')
   const profile=target?.profile || config.profile
-  await checkProfile(profile)
+  await checkProfile(profile, pkg?.family)
   if (target && !config?.profile && rememberProfile) await rememberProfile(profile)
   let port=target?.port, browser, started=false
   const startup=target ? port ? 'attached' : 'restarted' : 'direct'
@@ -315,4 +335,4 @@ async function main() {
   }
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1})
-module.exports={parseProfile,selectTarget,run,getProcesses,prepareConnection,startPackaged}
+module.exports={parseProfile,selectTarget,run,getProcesses,prepareConnection,startPackaged,checkProfile,virtualizedRoot}

@@ -7,6 +7,7 @@ const port=Number(values.port)
 if(!Number.isInteger(port)||port<1024||port>65535||!values.browser||!values.state)throw new Error('Validated port, browser endpoint and state path required')
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const sessions=new Map()
+const readDecoration='window.__closurePageDecoration?.snapshot()'
 let anchor
 async function release(entry) {
   const {client,scriptId}=entry
@@ -36,7 +37,11 @@ async function main() {
       if(anchor.closed)break
       const targets=(await response.json()).filter(target=>target.type==='page' && /^app:\/\/-\/index\.html(?:[?#]|$)/.test(target.url))
       const current=new Set(targets.map(target=>target.id))
-      for(const [id,entry] of sessions)if(!current.has(id)||entry.client.closed){await release(entry);sessions.delete(id)}
+      for(const [id,entry] of sessions) {
+        if(current.has(id) && !entry.client.closed)continue
+        entry.client.close()
+        sessions.delete(id)
+      }
       const statuses=[]
       for(const target of targets) {
         let entry=sessions.get(target.id)
@@ -45,19 +50,33 @@ async function main() {
             const client=await connect(target.webSocketDebuggerUrl,port)
             if(anchor.closed){client.close();break}
             entry={client}
-            sessions.set(target.id,entry)
             await client.send('Page.enable')
+            sessions.set(target.id,entry)
           }
+          let status
           if(entry.payload !== payload) {
-            const {identifier}=await entry.client.send('Page.addScriptToEvaluateOnNewDocument',{source:payload})
             if(entry.scriptId)await entry.client.send('Page.removeScriptToEvaluateOnNewDocument',{identifier:entry.scriptId})
+            entry.scriptId=null
+            const {identifier}=await entry.client.send('Page.addScriptToEvaluateOnNewDocument',{source:payload})
             entry.scriptId=identifier
             entry.payload=payload
+            entry.needsInstall=true
           }
-          statuses.push({id:target.id,...await evaluate(entry.client,payload)})
+          if(!entry.needsInstall) {
+            status=await evaluate(entry.client,readDecoration)
+          }
+          if(!status?.installed) {
+            entry.needsInstall=true
+            status=await evaluate(entry.client,payload)
+            entry.needsInstall=!status?.installed
+          }
+          entry.error=null
+          statuses.push({id:target.id,...status})
         } catch(error) {
-          if(entry)await release(entry)
-          sessions.delete(target.id)
+          // A busy renderer or a navigation can interrupt evaluation while the theme is still mounted.
+          if(error.message!==entry?.error)console.error(new Date().toISOString(),target.id,error.message)
+          if(sessions.has(target.id))entry.error=error.message
+          else entry?.client.close()
           statuses.push({id:target.id,error:error.message})
         }
       }
@@ -67,7 +86,10 @@ async function main() {
   }
 }
 main().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{
-  for(const entry of sessions.values())await release(entry)
+  for(const entry of sessions.values()) {
+    if(anchor?.closed)entry.client.close()
+    else await release(entry)
+  }
   anchor?.close()
   await writeState({running:false,port,injectorPid:process.pid}).catch(()=>{})
 })

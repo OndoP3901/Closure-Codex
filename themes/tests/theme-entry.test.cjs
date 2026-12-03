@@ -1,7 +1,7 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const path=require('node:path')
-const {parseProfile,selectTarget,run,prepareConnection}=require('../codex/theme-launcher.cjs')
+const {parseProfile,selectTarget,run,prepareConnection,checkProfile,virtualizedRoot}=require('../codex/theme-launcher.cjs')
 const {buildPalette}=require('../codex/palette.cjs')
 const fs=require('node:fs/promises')
 const os=require('node:os')
@@ -184,4 +184,34 @@ test('plain menu launch activates Codex once when the themed process is gone',as
     assert.deepEqual(activations,expected?[pkg]:[])
     assert.equal(JSON.parse(await fs.readFile(path.join(root,'config.json'),'utf8')).enabled,false)
   }
+})
+
+test('virtualized AppData profile is accepted when only the package mirror exists',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'closure-codex-virtualized-'))
+  const previous={APPDATA:process.env.APPDATA,LOCALAPPDATA:process.env.LOCALAPPDATA}
+  process.env.APPDATA=path.join(root,'Roaming')
+  process.env.LOCALAPPDATA=path.join(root,'Local')
+  t.after(()=>{
+    process.env.APPDATA=previous.APPDATA
+    process.env.LOCALAPPDATA=previous.LOCALAPPDATA
+    return fs.rm(root,{recursive:true,force:true})
+  })
+  const family='OpenAI.Codex_testfamily'
+  const profile=path.join(process.env.APPDATA,'Codex','web','Codex')
+  const mirror=path.join(process.env.LOCALAPPDATA,'Packages',family,'LocalCache','Roaming','Codex','web','Codex')
+  await fs.mkdir(mirror,{recursive:true})
+  assert.equal(virtualizedRoot(profile,family),mirror)
+  await checkProfile(profile,family)
+  await assert.rejects(checkProfile(profile,'Other.Family'),/配置目录已不存在/)
+})
+
+test('local AppData profile maps to the Local segment of the package mirror',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'closure-codex-virtualized-local-'))
+  t.after(()=>fs.rm(root,{recursive:true,force:true}))
+  const env={APPDATA:path.join(root,'Roaming'),LOCALAPPDATA:path.join(root,'Local')}
+  const profile=path.join(env.LOCALAPPDATA,'Codex','logs')
+  const expected=path.join(env.LOCALAPPDATA,'Packages','Fam','LocalCache','Local','Codex','logs')
+  assert.equal(virtualizedRoot(profile,'Fam',env),expected)
+  assert.equal(virtualizedRoot(profile,null,env),null)
+  assert.equal(virtualizedRoot(path.join(root,'elsewhere','profile'),'Fam',env),null)
 })

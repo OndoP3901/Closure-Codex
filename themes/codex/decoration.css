@@ -29,8 +29,7 @@ html[data-closure-decoration="on"] {
     radial-gradient(ellipse at 50% 115%, rgb(66 58 216 / 13%), transparent 70%);
 }
 /* Paint the application menu row itself; no floating HWND or positioning script. */
-html[data-closure-decoration="on"] :is(.closure-decoration-titlebar,
-  [data-app-shell-frame] > :has([id^="application-menu-trigger-"]):not(:has(main))) {
+html[data-closure-decoration="on"] .closure-decoration-titlebar {
   background-color: var(--closure-bottom);
   background-image: var(--closure-menu-paint);
   background-size: auto, auto, 100% 100%, var(--app-shell-navigation-rail-width, 0px) 100%;
@@ -97,9 +96,10 @@ html[data-closure-decoration="on"] [data-app-shell-frame] .app-shell-left-panel 
     background-position: left 3px center;
     background-repeat: no-repeat;
   }
-  /* Home paints the rounded body inside a wrapper that also holds the utility bar. */
+  /* The home body carries its own layout marker and paints the rounded surface. */
   html[data-closure-decoration="on"] :is(
-    [data-composer-surface-variant]:not([data-composer-utility-bar-variant="home"]),
+    [data-composer-surface-variant]:not([data-composer-utility-bar-variant="home"], :has(> [data-composer-body][data-composer-layout])),
+    [data-composer-surface-variant] > [data-composer-body][data-composer-layout],
     [data-composer-utility-bar-variant="home"] [data-composer-body]
   ):has([data-codex-composer]:focus) {
     outline: 1px solid var(--closure-composer-focus);
