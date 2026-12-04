@@ -6,6 +6,7 @@ const { parseArgs } = require('node:util')
 const { findPackage,verifyOwner,powershellJson } = require('./official-runtime.cjs')
 const { connect,evaluate } = require('./cdp.cjs')
 const { buildPayload } = require('./renderer-payload.cjs')
+const { parseProfile } = require('../windows-profile.cjs')
 const project = __dirname
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms))
 const equalPath = (a,b) => typeof a === 'string' && typeof b === 'string' && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
@@ -13,10 +14,6 @@ const readJson = file => fs.readFile(file,'utf8').then(text=>JSON.parse(text.rep
 async function writeJson(file,value) {
   await fs.writeFile(file+'.tmp',JSON.stringify(value,null,2),'utf8')
   await fs.rename(file+'.tmp',file)
-}
-function parseProfile(command) {
-  const match=/(?:^|\s)(?:"--user-data-dir=([^"]+)"|--user-data-dir="([^"]+)"|--user-data-dir=([^\s]+))(?=\s|$)/i.exec(command || '')
-  return match ? match[1] || match[2] || match[3] : null
 }
 function selectTarget(processes, remembered, projectRoot=project) {
   const experimental=path.join(projectRoot,'work').toLowerCase()+path.sep

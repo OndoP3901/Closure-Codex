@@ -4,6 +4,7 @@ const net=require('node:net')
 const {spawn}=require('node:child_process')
 const {parseArgs}=require('node:util')
 const {powershellJson}=require('./windows.cjs')
+const {parseProfile}=require('../../windows-profile.cjs')
 const {buildPayload}=require('./renderer-payload.cjs')
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const readJson=file=>fs.readFile(file,'utf8').then(JSON.parse).catch(()=>null)
@@ -28,21 +29,20 @@ async function findInstall(local=process.env.LOCALAPPDATA, override=process.env.
   }
   throw Error('未找到 WorkBuddy；请先安装桌面版，或设置 CLOSURE_WORKBUDDY_EXE。')
 }
-async function getProcesses(pkg){
-  const result=await powershellJson(`
+async function getProcesses(pkg, query=powershellJson){
+  const result=await query(`
     @(Get-CimInstance Win32_Process -Filter "Name='WorkBuddy.exe' OR Name='WorkBuddy-app.exe'" | Where-Object {
       $_.ExecutablePath -eq $env:CLOSURE_WB_EXE -and $_.CommandLine -notmatch '\\s--type=' -and
       $_.CommandLine -notmatch '(?:app\\.asar|daemon|worker|utility)'
     } | ForEach-Object {
       $p=Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
       $child=Get-CimInstance Win32_Process -Filter ('ParentProcessId=' + $_.ProcessId) | Where-Object {$_.CommandLine -match '--user-data-dir='} | Select-Object -First 1
-      $profileMatch=[regex]::Match([string]$child.CommandLine,'(?:"--user-data-dir=([^"]+)"|--user-data-dir="([^"]+)"|--user-data-dir=([^\s]+))')
-      $profile=$null
-      if($profileMatch.Success){$profile=@($profileMatch.Groups[1].Value,$profileMatch.Groups[2].Value,$profileMatch.Groups[3].Value) | Where-Object {$_} | Select-Object -First 1}
-      [pscustomobject]@{pid=$_.ProcessId;created=$_.CreationDate.ToString('o');hasWindow=($p.MainWindowHandle -ne 0);userData=$profile}
+      [pscustomobject]@{pid=$_.ProcessId;created=$_.CreationDate.ToString('o');hasWindow=($p.MainWindowHandle -ne 0);renderer=$child.CommandLine}
     })
   `,{CLOSURE_WB_EXE:pkg.executable})
-  return [result].flat().filter(Boolean)
+  return [result].flat().filter(Boolean).map(({renderer, ...processInfo}) => ({
+    ...processInfo, userData: parseProfile(renderer),
+  }))
 }
 function selectTarget(processes){
   const visible=processes.filter(p=>p.hasWindow)

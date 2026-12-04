@@ -1,5 +1,6 @@
 /archive/
 /production/
+/.workbuddy/
 /tauri/work/
 /tauri/dist/
 /tauri/local-toolchain/

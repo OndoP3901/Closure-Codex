@@ -63,14 +63,14 @@ impl Cursor {
                     if state.generation != generation {
                         return;
                     }
-                    let stale = state
+                    if state
                         .pending
-                        .is_some_and(|(_, sent)| sent.elapsed() >= REPLY_LIMIT);
-                    let reply = state.reply.take();
-                    (
-                        if stale { Some(false) } else { reply },
-                        state.pending.is_none(),
-                    )
+                        .is_some_and(|(_, sent)| sent.elapsed() >= REPLY_LIMIT)
+                    {
+                        state.pending = None;
+                        state.reply = Some(false);
+                    }
+                    (state.reply.take(), state.pending.is_none())
                 };
                 if let Some(reply) = reply {
                     if reply != interactive {

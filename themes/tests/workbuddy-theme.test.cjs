@@ -3,7 +3,7 @@ const assert=require('node:assert/strict')
 const path=require('node:path')
 const fs=require('node:fs')
 const os=require('node:os')
-const {findInstall,selectTarget,run}=require('../workbuddy/lib/launcher.cjs')
+const {findInstall,getProcesses,selectTarget,run}=require('../workbuddy/lib/launcher.cjs')
 const {validateEndpoint}=require('../workbuddy/lib/cdp.cjs')
 
 test('WorkBuddy resolves the activated runtime and also supports flat installs',async t=>{
@@ -30,6 +30,20 @@ test('WorkBuddy resolves the activated runtime and also supports flat installs',
   assert.deepEqual(await findInstall(local,''),{
     launcher,executable:launcher,renderer:path.join(directory,'resources','app.asar','renderer','index.html')
   })
+})
+
+test('WorkBuddy extracts the whole profile argument from a renderer command line',async()=>{
+  const plain='C:\\Users\\Alice\\.workbuddy\\app'
+  const spaced='C:\\用户\\WorkBuddy profile'
+  const query=async()=>[
+    {pid:1,renderer:'WorkBuddy.exe --user-data-dir='+plain+' --lang=zh-CN'},
+    {pid:2,renderer:'WorkBuddy.exe --user-data-dir="'+spaced+'" --type=renderer'},
+    {pid:3,renderer:'WorkBuddy.exe "--user-data-dir='+spaced+'"'},
+    {pid:4,renderer:null},
+  ]
+  assert.deepEqual(await getProcesses({executable:'WorkBuddy.exe'},query),[
+    {pid:1,userData:plain},{pid:2,userData:spaced},{pid:3,userData:spaced},{pid:4,userData:null},
+  ])
 })
 
 test('theme startup selects one owning window and rejects ambiguous running profiles',()=>{

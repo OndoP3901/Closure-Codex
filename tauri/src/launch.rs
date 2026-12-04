@@ -14,6 +14,7 @@ macro_rules! theme_files {
 }
 
 const THEME_FILES: &[(&str, &[u8])] = theme_files![
+    "windows-profile.cjs",
     "codex/attach.cjs",
     "codex/cdp.cjs",
     "codex/decoration.css",

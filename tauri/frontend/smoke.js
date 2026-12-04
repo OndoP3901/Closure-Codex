@@ -109,6 +109,13 @@ export async function smoke(pet, parameters, untouchedAtLoad) {
     'Middle click did not show all connected account balances')
   check(displayed.includes('这轮用了0Token') && displayed.includes('这段对话共用了4,500Token')
     && displayed.split('Token').length === 3, 'Middle click did not show the focused conversation usage exactly once')
+  pet.applyState({
+    ...state,
+    closureCompanion: { ...state.closureCompanion, host: 'dsh', tokenUsage: { total: 5, turn: null, scope: 'observed' } },
+  })
+  const partial = middleClick()
+  check(partial.includes('本次联动已统计5Token') && !partial.includes('这段对话共用了') && !partial.includes('这轮用了'),
+    'Partial DSH usage is presented as a complete conversation or turn')
   pet.applyState(state)
   const empty = middleClick()
   check(empty.includes('还没有连接应用') && !empty.includes('Token'), 'Middle click did not clear previous usage and show the empty state')
@@ -140,4 +147,6 @@ export async function checkCursor(pet, { start, isPassingThrough, inspect }) {
   await waitFor(false, 'Settings panel does not regain input')
   inspect(() => undefined)
   await waitFor(true, 'Overlay intercepts input after the renderer stops replying')
+  inspect(() => inside)
+  await waitFor(false, 'Settings panel does not regain input after a lost cursor reply')
 }

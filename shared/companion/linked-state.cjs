@@ -45,8 +45,8 @@ function createLinkedState({ now = Date.now } = {}) {
       state.userInput = { seq: state.userInput.seq + 1, scene: kind }
       s.userInput = { seq: s.userInput.seq + 1, scene: kind }
     } else if (kind === 'usage' && Number.isSafeInteger(data.total) && data.total >= 0) {
-      s.totalTokens = (s.totalTokens || 0) + data.total
-      s.turnTokens = (s.turnTokens || 0) + data.total
+      if (!data.includedInTotal) s.totalTokens = (s.totalTokens ?? 0) + data.total
+      if (s.turnTokens != null) s.turnTokens += data.total
     }
     if (sessions.size > 250) {
       for (const [key, value] of sessions) if (!value.active && key !== id) { sessions.delete(key); break }
@@ -58,8 +58,15 @@ function createLinkedState({ now = Date.now } = {}) {
     if (Number.isFinite(at)) s.at = Math.max(s.at, Math.min(at, now()))
   }
   const work = s => ({ active: Boolean(s?.active), mode: s?.active ? s.mode === 'outputting' && s.talkUntil > now() ? 'outputting' : 'thinking' : 'idle' })
-  const usage = s => s?.totalTokens == null ? null : { total: s.totalTokens, turn: s.turnTokens ?? null }
-  return { event, seed, remove: id => sessions.delete(id), snapshot() {
+  function setUsageTotal(id, total) {
+    const s = session(id)
+    s.totalTokens = total
+    s.hasUsageBaseline = true
+  }
+  const usage = s => s?.totalTokens == null ? null : {
+    total: s.totalTokens, turn: s.turnTokens ?? null, scope: s.hasUsageBaseline ? 'conversation' : 'observed',
+  }
+  return { event, seed, setUsageTotal, remove: id => sessions.delete(id), snapshot() {
     const all = [...sessions.values()]
     const selected = all.sort((a, b) => b.at - a.at)[0]
     return structuredClone({ ...state,

@@ -14,6 +14,7 @@ use crate::{
 };
 
 const OBSERVER: &str = include_str!("../../shared/companion/codex-renderer.js");
+const THREAD_RETENTION_MS: u64 = 30 * 60_000;
 
 #[derive(Default)]
 pub struct Codex {
@@ -111,6 +112,10 @@ impl Codex {
             self.connection = None;
             return Host::default();
         };
+        self.update(&snapshot, now())
+    }
+
+    fn update(&mut self, snapshot: &Value, at: u64) -> Host {
         let Some(instance) = snapshot["instance"].as_str() else {
             return Host::default();
         };
@@ -119,7 +124,6 @@ impl Codex {
             self.sequence = 0;
             self.instance = instance.into();
         }
-        let at = now();
         if let Some(events) = snapshot["events"].as_array() {
             for event in events {
                 if let Some(sequence) = event["sequence"]
@@ -131,8 +135,9 @@ impl Codex {
                 }
             }
         }
-        self.threads
-            .retain(|_, thread| at.saturating_sub(thread.state.at) < 30 * 60_000);
+        self.threads.retain(|_, thread| {
+            thread.state.active || at.saturating_sub(thread.state.at) < THREAD_RETENTION_MS
+        });
         Host {
             instance: self.instance.clone(),
             connected: true,
@@ -186,8 +191,11 @@ impl Codex {
             let Some(older) = self
                 .threads
                 .iter()
-                .filter(|(_, thread)| !thread.state.active)
-                .min_by_key(|(_, thread)| thread.state.at)
+                .filter(|(_, thread)| {
+                    !thread.state.active
+                        || timestamp.saturating_sub(thread.state.at) >= THREAD_RETENTION_MS
+                })
+                .min_by_key(|(_, thread)| (thread.state.active, thread.state.at))
                 .map(|(id, _)| id.clone())
             else {
                 return;
@@ -199,7 +207,9 @@ impl Codex {
         thread.state.at = thread.state.at.max(at);
         if kind == "thread" {
             thread.hidden |= event["hidden"] == true;
-            if event["active"] == true && thread.turn.is_empty() && !thread.state.active {
+            if thread.hidden {
+                thread.state.active = false;
+            } else if event["active"] == true && thread.turn.is_empty() && !thread.state.active {
                 thread.state.begin(false);
             }
             return;
@@ -391,6 +401,33 @@ fn parse_official_limits(result: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quiet_turn_keeps_its_terminal_feedback_and_then_expires() {
+        let mut codex = Codex::default();
+        let snapshot = |events: Value| json!({"instance":"renderer","events":events});
+        let start = json!({"thread":"chat","turn":"long","kind":"start","sequence":1});
+        let end =
+            json!({"thread":"chat","turn":"long","kind":"end","status":"failed","sequence":2});
+        let later = 31 * 60_000;
+
+        let child =
+            json!({"thread":"child","kind":"thread","hidden":true,"active":true,"sequence":2});
+        codex.update(&snapshot(json!([start, child])), 0);
+        let quiet = codex.update(&snapshot(json!([])), later);
+        assert!(!codex.threads.contains_key("child"));
+        assert_eq!(quiet.conversations[0]["work"]["active"], false);
+        for sequence in [3, 4] {
+            let mut event = end.clone();
+            event["sequence"] = json!(sequence);
+            let host = codex.update(&snapshot(json!([event])), later);
+            assert_eq!(host.conversations[0]["turnEnd"]["seq"], 1);
+            assert_eq!(host.conversations[0]["turnEnd"]["kind"], "error");
+            assert_eq!(host.conversations[0]["errors"]["count"], 1);
+        }
+        let expired = codex.update(&snapshot(json!([])), later + THREAD_RETENTION_MS);
+        assert!(expired.conversations.is_empty());
+    }
 
     #[test]
     fn tracks_tool_results_separately_from_turn_failures() {

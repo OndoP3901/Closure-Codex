@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io::Read,
     net::{SocketAddr, TcpStream},
@@ -202,32 +202,24 @@ impl WorkBuddy {
             return None;
         }
         let snapshot = debugger.evaluate("window.__closureCompanionBridge.snapshot()")?;
+        self.update(&snapshot, now())
+    }
+
+    fn update(&mut self, snapshot: &Value, timestamp: u64) -> Option<Host> {
         let instance = snapshot["instance"].as_str()?;
         let sequence = snapshot["sequence"].as_u64()?;
-        let timestamp = now();
+        let rows = snapshot["sessions"].as_array()?;
         if self.instance != instance || sequence < self.sequence {
             self.instance = instance.into();
             self.sessions.clear();
-            for session in snapshot["sessions"].as_array()?.iter().take(250) {
-                if let Some(id) = session["id"].as_str() {
-                    let mut state = Conversation::default();
-                    state.active = matches!(
-                        session["state"].as_str(),
-                        Some("planning" | "working" | "pending")
-                    );
-                    state.at = session["lastActivityAt"]
-                        .as_u64()
-                        .unwrap_or(0)
-                        .min(timestamp);
-                    self.sessions.insert(id.into(), state);
-                }
-            }
         } else {
+            let visible: HashSet<_> = rows.iter().filter_map(|row| row["id"].as_str()).collect();
+            self.sessions.retain(|id, _| visible.contains(id.as_str()));
             for event in snapshot["events"].as_array()? {
                 if event["seq"].as_u64().unwrap_or(0) <= self.sequence {
                     continue;
                 }
-                let Some(id) = event["id"].as_str() else {
+                let Some(id) = event["id"].as_str().filter(|id| visible.contains(id)) else {
                     continue;
                 };
                 if self.sessions.len() >= 250 && !self.sessions.contains_key(id) {
@@ -291,6 +283,22 @@ impl WorkBuddy {
                 }
             }
         }
+        for row in rows {
+            if self.sessions.len() >= 250 {
+                break;
+            }
+            if let Some(id) = row["id"].as_str() {
+                self.sessions.entry(id.into()).or_insert_with(|| {
+                    let mut state = Conversation::default();
+                    state.active = matches!(
+                        row["state"].as_str(),
+                        Some("planning" | "working" | "pending")
+                    );
+                    state.at = row["lastActivityAt"].as_u64().unwrap_or(0).min(timestamp);
+                    state
+                });
+            }
+        }
         self.sequence = sequence;
         Some(Host {
             instance: self.instance.clone(),
@@ -326,6 +334,35 @@ mod tests {
     use super::*;
     use crate::install::{Installs, Product};
     use crate::launch::Agent;
+
+    #[test]
+    fn current_membership_removes_hidden_sessions_even_with_buffered_events() {
+        let mut buddy = WorkBuddy::default();
+        let base = json!({"instance":"fixture","sequence":0,"sessions":[{"id":"old","state":"working"}],"events":[]});
+        assert_eq!(
+            buddy.update(&base, 10).unwrap().conversations[0]["id"],
+            "old"
+        );
+        let next = json!({"instance":"fixture","sequence":2,
+            "sessions":[{"id":"main","state":"working"},{"id":"quiet","state":"pending"}],
+            "events":[{"seq":1,"id":"old","kind":"start"},{"seq":2,"id":"main","kind":"start"}]});
+        let host = buddy.update(&next, 20).unwrap();
+        assert_eq!(host.conversations.len(), 2);
+        assert!(host.conversations.iter().all(|row| row["id"] != "old"));
+        let main = host
+            .conversations
+            .iter()
+            .find(|row| row["id"] == "main")
+            .unwrap();
+        assert_eq!(main["turnStartSeq"], 1);
+        let quiet = host
+            .conversations
+            .iter()
+            .find(|row| row["id"] == "quiet")
+            .unwrap();
+        assert_eq!(quiet["turnStartSeq"], 0);
+        assert_eq!(quiet["work"]["active"], true);
+    }
 
     #[test]
     #[ignore = "requires the locally installed WorkBuddy desktop app"]

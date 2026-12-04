@@ -65,8 +65,21 @@ function installDshBridge(applyAppearance, createLinkedState) {
     const model = createLinkedState()
     const began = Date.now()
     const sessions = new Map()
+    const sessionLimit = 32
     let stopped = false, listing = false, nextList = 0
+    let listRevision = 0
     let balance = { status: 'checking' }, reading = false, nextRead = 0, accountRevision = 0
+
+    function applyUsageBaseline(session, projection) {
+      const usage = projection?.values?.tokenUsage
+      if (!usage || !Number.isSafeInteger(projection.asOfSeq) || projection.asOfSeq < session.usageSeq) return
+      const buckets = [usage.uncachedInputTokens, usage.outputTokens, usage.cacheReadTokens, usage.cacheWriteTokens]
+      if (!buckets.every(value => Number.isSafeInteger(value) && value >= 0)) return
+      const total = buckets.reduce((sum, value) => sum + value, 0)
+      if (!Number.isSafeInteger(total)) return
+      model.setUsageTotal(session.id, total)
+      session.usageSeq = projection.asOfSeq
+    }
 
     function event(session, record) {
       if (!Number.isSafeInteger(record?.seq) || record.seq <= session.seq) return
@@ -109,11 +122,16 @@ function installDshBridge(applyAppearance, createLinkedState) {
             model.event(id, 'answer', {}, at)
           }
           break
-        case 'assistant/message':
-          if (data.usage) model.event(id, 'usage', {
-            total: data.usage.totalTokens ?? (data.usage.inputTokens + data.usage.outputTokens),
-          }, at)
+        case 'assistant/message': {
+          const usage = data.usage
+          if (!usage) break
+          const total = usage.totalTokens ?? (usage.inputTokens + usage.outputTokens +
+            (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0))
+          if (!Number.isSafeInteger(total) || total < 0) break
+          model.event(id, 'usage', { total, includedInTotal: record.seq <= session.usageSeq }, at)
+          session.usageSeq = Math.max(session.usageSeq, record.seq)
           break
+        }
       }
     }
 
@@ -128,6 +146,7 @@ function installDshBridge(applyAppearance, createLinkedState) {
           if (abort.signal.aborted || stopped) break
           if (value.type === 'snapshot') {
             if (value.header?.origin === 'subagent') break
+            applyUsageBaseline(session, value.projections)
             for (const { event: record } of value.records) {
               if (record?.time >= began) event(session, record)
             }
@@ -152,32 +171,37 @@ function installDshBridge(applyAppearance, createLinkedState) {
       model.remove(id)
     }
 
+    function eligible(summary) {
+      return typeof summary?.sessionId === 'string' && summary.sessionId.length > 0 &&
+        summary.origin !== 'subagent' && (summary.running || summary.agentAvailable || sessions.has(summary.sessionId))
+    }
+
     function track(summary) {
-      const id = summary?.sessionId
-      if (stopped || typeof id !== 'string' || !id || summary.origin === 'subagent') return
+      const id = summary.sessionId
       let session = sessions.get(id)
       if (!session) {
-        if (!summary.running && !summary.agentAvailable) return
-        if (sessions.size >= 32) {
-          const old = [...sessions.values()].filter(item => !item.running).sort((a, b) => a.at - b.at)[0]
-          if (!old) return
-          remove(old.id)
-        }
-        session = { id, seq: 0, at: summary.updatedAt || 0, running: summary.running === true, tools: new Map() }
+        session = { id, seq: 0, usageSeq: 0, at: summary.updatedAt || 0, running: summary.running === true, tools: new Map() }
         sessions.set(id, session)
         // The opening journal emits the start of a turn begun after attachment.
         model.seed(id, session.running && session.at < began, session.at)
       }
       session.at = Math.max(session.at, summary.updatedAt || 0)
+      if (summary.projections?.kind === 'sequenced') applyUsageBaseline(session, summary.projections)
       if (!session.abort) void follow(session)
     }
 
+    function refreshSelection() {
+      listRevision++
+      nextList = 0
+    }
+
     const off = [
-      remote.$on('api-session/added', track),
-      remote.$on('api-session/removed', remove),
-      remote.$on('api-session/status', (id, running) => {
-        if (running && !sessions.has(id)) nextList = 0
+      remote.$on('api-session/added', summary => {
+        refreshSelection()
+        if (eligible(summary) && (sessions.has(summary.sessionId) || sessions.size < sessionLimit)) track(summary)
       }),
+      remote.$on('api-session/removed', id => { remove(id); refreshSelection() }),
+      remote.$on('api-session/status', refreshSelection),
       ctx.on('account-ui/change', (snapshot, changed) => {
         if (!changed) return
         accountRevision++
@@ -190,12 +214,16 @@ function installDshBridge(applyAppearance, createLinkedState) {
       if (listing || Date.now() < nextList) return
       listing = true
       nextList = Date.now() + 5000
+      const revision = listRevision
       try {
         const result = await remote.session.list({}, AbortSignal.timeout(10000))
-        if (result.ok) {
-          const items = [...result.value.items].sort((a, b) => Number(b.running) - Number(a.running) || b.updatedAt - a.updatedAt)
-          for (const summary of items) track(summary)
-        }
+        if (stopped || revision !== listRevision || !result.ok) return
+        const selected = result.value.items.filter(eligible).sort((a, b) =>
+          Number(!!b.running) - Number(!!a.running) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0) ||
+          a.sessionId.localeCompare(b.sessionId)).slice(0, sessionLimit)
+        const ids = new Set(selected.map(summary => summary.sessionId))
+        for (const id of sessions.keys()) if (!ids.has(id)) remove(id)
+        for (const summary of selected) track(summary)
       } catch { /* A disconnected host is retried. */ }
       finally { listing = false }
     }

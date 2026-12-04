@@ -20,7 +20,9 @@ export function quotaLines(state) {
     lines.push(`这轮用了 ${usage.turn.toLocaleString('zh-CN')} Token`)
   }
   if (Number.isSafeInteger(usage?.total) && usage.total >= 0) {
-    lines.push(`这段对话共用了 ${usage.total.toLocaleString('zh-CN')} Token`)
+    const observed = usage.scope === 'observed' || (companion.host === 'dsh' && usage.scope !== 'conversation')
+    const label = observed ? '本次联动已统计' : '这段对话共用了'
+    lines.push(`${label} ${usage.total.toLocaleString('zh-CN')} Token`)
   }
   return lines
 }
